@@ -1,0 +1,33 @@
+# Energiekosten
+
+Web-App für Gas, Strom und Wasser: Zählerstände erfassen, Verbrauch witterungsbereinigt auswerten, Tarife und Angebote vergleichen.
+
+**App:** https://hamburg2026.github.io/energie/
+
+## Funktionen
+
+- **Dashboard** – Jahreskosten je Energieart, Zählerstand erfassen, Empfehlungen
+- **Verbrauch & Wetter** – Verbrauch pro Jahr, Verbrauch pro Gradtag, Winter- und Sommertemperaturen, alle Ablesezeiträume
+- **Tarifcheck** – Kosten deines Tarifs (inkl. angekündigter Preiserhöhungen) gegen erfasste Angebote, mit Wechselschwelle
+- **Preisentwicklung** – Arbeits- und Grundpreis über die Zeit, tatsächlich gezahlte Preise laut Rechnungen
+- **Zähler, Tarife, Rechnungen** – Stammdaten, bei Gas mit Zustandszahl und Brennwert
+- **Datensicherung** – Export als JSON, optional mit Passwort verschlüsselt (AES-256-GCM, PBKDF2 mit 200.000 Runden); gleiches Format wie die Finance-App
+
+## Datenschutz
+
+Alle Daten liegen nur im Browser (localStorage). Im Repository ist kein persönlicher Datensatz. Die App ist mit einem PIN gesperrt und lässt sich als App auf iPad und iPhone installieren (Teilen → Zum Home-Bildschirm).
+
+## Wetterdaten
+
+Für Hamburg sind die Monatswerte der DWD-Station Hamburg-Fuhlsbüttel ab 2016 eingebaut (Mitteltemperatur und Gradtagzahl nach VDI 2067). Neuere Monate und andere Standorte lädt die App über [Bright Sky](https://brightsky.dev), eine freie Schnittstelle zu den Daten des Deutschen Wetterdienstes.
+
+## Entwicklung
+
+```bash
+npm install
+npm run dev     # lokaler Server
+npm test        # Rechenlogik testen
+npm run build
+```
+
+Jeder Push auf `main` testet, baut und veröffentlicht die App über GitHub Actions auf GitHub Pages.
