@@ -117,6 +117,7 @@ export default function DataBackup() {
     let count = 0
     keysToRestore.forEach(key => {
       if (key in data) { localStorage.setItem(key, JSON.stringify(data[key])); count++ }
+      localStorage.setItem('localModifiedAt', JSON.stringify(Date.now()))
     })
     if (count === 0) { alert('Keine Daten zum Wiederherstellen ausgewählt.'); return }
     window.location.reload()
@@ -332,7 +333,7 @@ export default function DataBackup() {
         <button
           onClick={() => {
             if (window.confirm('Alle lokalen Daten unwiderruflich löschen? Vorher bitte sichern!')) {
-              BACKUP_KEYS.forEach(k => localStorage.removeItem(k))
+              ;[...BACKUP_KEYS, 'tombstones', 'localModifiedAt', 'syncMeta', 'syncPassword', 'dailyWeather', 'reportOptions'].forEach(k => localStorage.removeItem(k))
               window.location.reload()
             }
           }}

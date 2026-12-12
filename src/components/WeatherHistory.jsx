@@ -4,6 +4,7 @@ import { climateYears, yearSummary, monthlyNormals, normalYear, MONTHS } from '.
 import { fmtDec, fmtInt } from '../fmt'
 import { BarChart, LineChart } from './Charts'
 import { Stat, Empty } from './ui'
+import WeatherTimeline from './WeatherTimeline'
 
 const C = { year: '#e0622a', normal: '#9ca3af', rain: '#2a78d6', sun: '#eda100', frost: '#60a5fa', summer: '#eb6834', cold: '#2a78d6' }
 
@@ -53,6 +54,8 @@ export default function WeatherHistory({ onNavigate }) {
         <Stat label="Extremwerte" value={`${fmtDec(ys.tmin, 1)} / ${fmtDec(ys.tmax, 1)} °C`} sub="tiefster / höchster Wert" />
         <Stat label="Gradtage (Heizbedarf)" value={fmtInt(ys.gtz)} sub={ys.complete ? delta(ys.gtz, ny.gtz, '', 0, true) : ''} />
       </div>
+
+      <WeatherTimeline />
 
       <div className="module">
         <h2>Temperaturverlauf {year}</h2>

@@ -1,3 +1,4 @@
+import { useState, useId } from 'react'
 import { toUTC, fmtDate } from '../calc'
 
 const W = 720
@@ -177,6 +178,121 @@ export function LineChart({ labels, series, format = (v) => v, height = 260, tit
             </g>
           )
         })}
+      </svg>
+    </figure>
+  )
+}
+
+// Zeitachsen-Diagramm mit Hover, Ziehen zum Zoomen (Maus) und tages- oder monatsgenauen Werten.
+const MONTH_SHORT = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez']
+const DAY = 86400000
+
+export function TimeSeriesChart({ points, metric, resolution, from, to, onZoom, height = 300, format = (v) => v }) {
+  const [hover, setHover] = useState(null)
+  const [drag, setDrag] = useState(null)
+  const clipId = useId().replace(/:/g, '')
+  const H = height, ih = H - PAD.t - PAD.b, iw = W - PAD.l - PAD.r
+  const t0 = toUTC(from), t1 = toUTC(to) + DAY
+  const x = (ms) => PAD.l + ((ms - t0) / (t1 - t0)) * iw
+  const toMs = (px) => t0 + ((px - PAD.l) / iw) * (t1 - t0)
+  const span = (p) => {
+    const s = toUTC(p.date)
+    if (resolution === 'day') return [s, s + DAY]
+    const d = new Date(s); return [s, Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)]
+  }
+  const vis = points.filter((p) => { const [a, b] = span(p); return b > t0 && a < t1 })
+  const isTemp = metric === 'temp'
+  const vals = vis.flatMap((p) => (isTemp ? [p.tmin, p.tmax, p.t] : [p[metric]])).filter((v) => v != null)
+  let lo = isTemp ? Math.min(0, ...vals) : 0, hi = vals.length ? Math.max(...vals) : 1
+  const step = niceMax(Math.max(1e-9, hi - lo) / 4)
+  lo = Math.floor(lo / step) * step; hi = Math.max(lo + step, Math.ceil(hi / step) * step)
+  const y = (v) => PAD.t + ih - ((v - lo) / (hi - lo)) * ih
+  const yt = []; for (let v = lo; v <= hi + 1e-9; v += step) yt.push(v)
+
+  // Achsenbeschriftung je nach Zeitspanne
+  const days = (t1 - t0) / DAY
+  const xt = []
+  const d0 = new Date(t0)
+  if (days > 1100) { for (let yy = d0.getUTCFullYear() + 1; Date.UTC(yy, 0, 1) < t1; yy++) xt.push([Date.UTC(yy, 0, 1), String(yy)]) }
+  else if (days > 75) {
+    const stepM = days > 500 ? 3 : 1
+    for (let yy = d0.getUTCFullYear(), mm = d0.getUTCMonth() + (d0.getUTCDate() === 1 ? 0 : 1); Date.UTC(yy, mm, 1) < t1; mm += stepM) {
+      const ms = Date.UTC(yy, mm, 1); const dd = new Date(ms)
+      const mid = Math.min(ms + 15 * DAY, (ms + Math.min(t1, Date.UTC(yy, mm + 1, 1))) / 2)
+      xt.push([mid, `${MONTH_SHORT[dd.getUTCMonth()]}${dd.getUTCMonth() === 0 || xt.length === 0 ? ' ' + String(dd.getUTCFullYear()).slice(2) : ''}`])
+    }
+  } else {
+    const stepD = days > 35 ? 7 : days > 14 ? 3 : 1
+    for (let ms = t0; ms < t1; ms += stepD * DAY) { const dd = new Date(ms); xt.push([ms + DAY / 2, `${dd.getUTCDate()}.${dd.getUTCMonth() + 1}.`]) }
+  }
+
+  const pts = vis.map((p) => { const [a, b] = span(p); return { ...p, a, b, cx: x((a + b) / 2) } })
+  let band = '', line = '', pen = false
+  if (isTemp) {
+    const ok = pts.filter((p) => p.tmin != null && p.tmax != null)
+    if (ok.length) band = `M${ok.map((p) => `${p.cx},${y(p.tmax)}`).join(' L')} L${[...ok].reverse().map((p) => `${p.cx},${y(p.tmin)}`).join(' L')} Z`
+    pts.forEach((p) => { if (p.t == null) { pen = false; return } line += `${pen ? 'L' : 'M'}${p.cx},${y(p.t)} `; pen = true })
+  }
+  const color = metric === 'rain' ? '#2a78d6' : metric === 'sun' ? '#eda100' : '#e0622a'
+
+  const svgPoint = (e) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    return ((e.clientX - r.left) / r.width) * W
+  }
+  function move(e) {
+    const px = svgPoint(e)
+    if (drag) setDrag({ ...drag, b: Math.min(W - PAD.r, Math.max(PAD.l, px)) })
+    if (!pts.length) return
+    let best = null
+    for (const p of pts) if (!best || Math.abs(p.cx - px) < Math.abs(best.cx - px)) best = p
+    setHover(best)
+  }
+  function down(e) { if (e.pointerType === 'mouse' && onZoom) { const px = svgPoint(e); setDrag({ a: px, b: px }) } }
+  function up() {
+    if (drag && Math.abs(drag.b - drag.a) > 12) {
+      const a = toMs(Math.min(drag.a, drag.b)), b = toMs(Math.max(drag.a, drag.b))
+      onZoom(new Date(a).toISOString().slice(0, 10), new Date(b - 1).toISOString().slice(0, 10))
+    }
+    setDrag(null)
+  }
+  const tip = hover && (() => {
+    const d = new Date(hover.a)
+    const when = resolution === 'day' ? `${d.getUTCDate()}.${d.getUTCMonth() + 1}.${d.getUTCFullYear()}` : `${MONTH_SHORT[d.getUTCMonth()]} ${d.getUTCFullYear()}`
+    const lines = isTemp ? [`Ø ${format(hover.t)} °C`, `${format(hover.tmin)} bis ${format(hover.tmax)} °C`] : [metric === 'rain' ? `${format(hover.rain)} l/m²` : `${format(hover.sun)} Sonnenstunden`]
+    const bx = Math.min(hover.cx + 10, W - PAD.r - 150)
+    return (
+      <g pointerEvents="none">
+        <line x1={hover.cx} x2={hover.cx} y1={PAD.t} y2={PAD.t + ih} stroke="#9ca3af" strokeDasharray="3 3" />
+        <rect x={bx} y={PAD.t + 4} width="150" height={22 + lines.length * 16} rx="6" fill="#1f2a30" opacity="0.92" />
+        <text x={bx + 10} y={PAD.t + 21} fontSize="12" fontWeight="600" fill="#fff">{when}</text>
+        {lines.map((l, i) => <text key={i} x={bx + 10} y={PAD.t + 38 + i * 16} fontSize="12" fill="#fff">{l}</text>)}
+      </g>
+    )
+  })()
+
+  return (
+    <figure className="chart">
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Zeitverlauf" className="ts-chart"
+        onPointerMove={move} onPointerLeave={() => { setHover(null); setDrag(null) }} onPointerDown={down} onPointerUp={up}>
+        {yt.map((v, i) => (
+          <g key={i}>
+            <line x1={PAD.l} x2={W - PAD.r} y1={y(v)} y2={y(v)} stroke={Math.abs(v) < 1e-9 ? '#9ca3af' : GRID} />
+            <text x={PAD.l - 8} y={y(v) + 4} textAnchor="end" fontSize="11" fill={MUTED}>{format(v, true)}</text>
+          </g>
+        ))}
+        {xt.map(([ms, l]) => <text key={ms} x={x(ms)} y={H - PAD.b + 18} textAnchor="middle" fontSize="11" fill={MUTED}>{l}</text>)}
+        <defs><clipPath id={clipId}><rect x={PAD.l} y={PAD.t - 2} width={iw} height={ih + 4} /></clipPath></defs>
+        <g clipPath={`url(#${clipId})`}>
+        {isTemp && band && <path d={band} fill="#e0622a" opacity="0.14" />}
+        {isTemp && <path d={line} fill="none" stroke={color} strokeWidth={pts.length > 200 ? 1.5 : 2.2} strokeLinejoin="round" />}
+        {!isTemp && pts.map((p) => {
+          const v = p[metric]; if (v == null) return null
+          const bw = Math.max(1, x(p.b) - x(p.a) - (pts.length > 120 ? 0.5 : 2))
+          return <rect key={p.date} x={x(p.a) + (x(p.b) - x(p.a) - bw) / 2} y={y(v)} width={bw} height={Math.max(0, y(0) - y(v))} rx={bw > 6 ? 2 : 0} fill={color} opacity={hover && hover.date !== p.date ? 0.75 : 1} />
+        })}
+        </g>
+        {drag && <rect x={Math.min(drag.a, drag.b)} y={PAD.t} width={Math.abs(drag.b - drag.a)} height={ih} fill="#0f766e" opacity="0.12" />}
+        {tip}
       </svg>
     </figure>
   )

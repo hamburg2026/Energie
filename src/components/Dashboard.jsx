@@ -3,6 +3,7 @@ import { MEDIA, forecast, recommend, readingsFor, fmtDate, todayISO, daysBetween
 import { fmtEur0, fmtInt } from '../fmt'
 import { ReadingForm } from './Readings'
 import { RecCard, Empty } from './ui'
+import { syncStatus } from './Sync'
 
 export default function Dashboard({ onNavigate }) {
   const { meters, readings, setReadings, tariffs, climate, settings, activeMedia } = useData()
@@ -40,8 +41,22 @@ export default function Dashboard({ onNavigate }) {
     return !l || daysBetween(l.date, today) > 31
   })
 
+  const sync = syncStatus()
+  const syncAge = sync.last ? Math.floor((Date.now() - sync.last) / 86400000) : null
   return (
     <>
+      {sync.unsaved && sync.modified > 0 && (
+        <div className="banner">
+          <span>☁️ Änderungen seit {sync.meta.lastExportAt ? `dem letzten iCloud-Abgleich (${new Date(sync.meta.lastExportAt).toLocaleDateString('de-DE')})` : 'Beginn'} noch nicht in iCloud gesichert.</span>
+          <button onClick={() => onNavigate('sync')}>Jetzt sichern</button>
+        </div>
+      )}
+      {!sync.unsaved && syncAge != null && syncAge > 14 && (
+        <div className="banner banner-info">
+          <span>☁️ Letzter Abgleich vor {syncAge} Tagen. Vor dem Erfassen die aktuelle Datei aus iCloud einlesen, falls andere Geräte etwas geändert haben.</span>
+          <button onClick={() => onNavigate('sync')}>Abgleichen</button>
+        </div>
+      )}
       <div className="dashboard-grid">
         {cards.map(({ md, consumption, lastDate, rec, cost }) => (
           <div key={md.id} className="stat-card medium-card" style={{ borderTopColor: md.color }}>

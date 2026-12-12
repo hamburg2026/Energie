@@ -12,6 +12,7 @@ import Settings from './components/Settings'
 import DataBackup from './components/DataBackup'
 import WeatherHistory from './components/WeatherHistory'
 import Report from './components/Report'
+import Sync from './components/Sync'
 
 class ErrorBoundary extends Component {
   constructor(props) { super(props); this.state = { error: null } }
@@ -83,6 +84,7 @@ const NAV_GROUPS = [
 
 const FOOTER_ITEMS = [
   { id: 'dataBackup', label: 'Datensicherung', icon: '💾', component: DataBackup },
+  { id: 'sync',       label: 'iCloud-Abgleich', icon: '☁️', component: Sync },
 ]
 
 const ALL_ITEMS = [...NAV_GROUPS.flatMap(g => g.items), ...FOOTER_ITEMS]
@@ -188,7 +190,7 @@ function PinScreen({ onUnlocked }) {
 
 export default function App() {
   const [unlocked, setUnlocked]   = useState(() => sessionStorage.getItem('pin_ok') === '1')
-  const [currentView, setCurrentView] = useState('dashboard')
+  const [currentView, setCurrentView] = useState(() => { const v = sessionStorage.getItem('startView'); sessionStorage.removeItem('startView'); return v || 'dashboard' })
   const [theme, setTheme] = useState(() => loadTheme())
   const current = ALL_ITEMS.find(item => item.id === currentView) || ALL_ITEMS[0]
   const CurrentComponent = current.component
@@ -248,6 +250,14 @@ export default function App() {
             <button className="print-btn" onClick={handleLock} style={{ marginTop: '0.4rem', opacity: 0.75 }}>
               <span className="nav-icon">🔒</span>
               Sperren
+            </button>
+            <button
+              className={`print-btn${currentView === 'sync' ? ' active' : ''}`}
+              onClick={() => setCurrentView('sync')}
+              style={{ marginTop: '0.4rem' }}
+            >
+              <span className="nav-icon">☁️</span>
+              iCloud-Abgleich
             </button>
             <button
               className={`print-btn${currentView === 'dataBackup' ? ' active' : ''}`}

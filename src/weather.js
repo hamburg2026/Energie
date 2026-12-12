@@ -14,7 +14,7 @@ export function mergedClimate(cache, settings) {
 
 export const isHamburg = (s) => Math.abs((s?.lat ?? 53.63) - 53.63) < 0.3 && Math.abs((s?.lon ?? 9.99) - 9.99) < 0.5
 
-async function fetchMonth(lat, lon, y, m, lastDay) {
+async function fetchMonthDays(lat, lon, y, m, lastDay) {
   const mm = String(m).padStart(2, '0')
   const date = `${y}-${mm}-01`
   const end = `${y}-${mm}-${String(lastDay).padStart(2, '0')}T23:59`
@@ -31,27 +31,57 @@ async function fetchMonth(lat, lon, y, m, lastDay) {
     if (w.precipitation != null) e.rain += w.precipitation
     if (w.sunshine != null) e.sun += w.sunshine
   }
-  const days = Object.keys(byDay).filter((d) => byDay[d].temps.length >= 12).sort()
-  if (!days.length) return null
-  let gtz = 0, tSum = 0, rain = 0, sun = 0, summer = 0, hot = 0, frost = 0, ice = 0
-  let tmin = Infinity, tmax = -Infinity
-  for (const d of days) {
+  const r1 = (v) => Math.round(v * 10) / 10
+  const days = Object.keys(byDay).filter((d) => byDay[d].temps.length >= 12).sort().map((d) => {
     const e = byDay[d]
-    const t = e.temps.reduce((s, v) => s + v, 0) / e.temps.length
-    const lo = Math.min(...e.temps), hi = Math.max(...e.temps)
-    tSum += t; rain += e.rain; sun += e.sun
-    if (t < HEAT_LIMIT) gtz += ROOM - t
-    if (hi >= 25) summer++
-    if (hi >= 30) hot++
-    if (lo < 0) frost++
-    if (hi < 0) ice++
-    tmin = Math.min(tmin, lo); tmax = Math.max(tmax, hi)
+    return { d, t: r1(e.temps.reduce((s, v) => s + v, 0) / e.temps.length), tmin: r1(Math.min(...e.temps)), tmax: r1(Math.max(...e.temps)), rain: r1(e.rain), sun: r1(e.sun / 60) }
+  })
+  return { days, station: json.sources?.[0]?.station_name }
+}
+
+export function aggregateDays(days) {
+  if (!days.length) return null
+  let gtz = 0, summer = 0, hot = 0, frost = 0, ice = 0, rain = 0, sun = 0, tSum = 0
+  for (const x of days) {
+    tSum += x.t; rain += x.rain; sun += x.sun
+    if (x.t < HEAT_LIMIT) gtz += ROOM - x.t
+    if (x.tmax >= 25) summer++
+    if (x.tmax >= 30) hot++
+    if (x.tmin < 0) frost++
+    if (x.tmax < 0) ice++
   }
   const r1 = (v) => Math.round(v * 10) / 10
   return {
-    t: r1(tSum / days.length), tmin: r1(tmin), tmax: r1(tmax), rain: r1(rain), sun: r1(sun / 60),
-    summer, hot, frost, ice, gtz: r1(gtz), days: days.length, src: 'brightsky', station: json.sources?.[0]?.station_name,
+    t: r1(tSum / days.length), tmin: Math.min(...days.map((x) => x.tmin)), tmax: Math.max(...days.map((x) => x.tmax)),
+    rain: r1(rain), sun: r1(sun), summer, hot, frost, ice, gtz: r1(gtz), days: days.length,
   }
+}
+
+async function fetchMonth(lat, lon, y, m, lastDay) {
+  const { days, station } = await fetchMonthDays(lat, lon, y, m, lastDay)
+  const agg = aggregateDays(days)
+  return agg ? { ...agg, src: 'brightsky', station } : null
+}
+
+// Tageswerte für die angegebenen Monate laden (Zwischenspeicher je Standort).
+export async function loadDaily({ cache, settings, months, onProgress }) {
+  const loc = `${settings.lat},${settings.lon}`
+  const store = cache?.loc === loc ? { ...cache, months: { ...cache.months } } : { loc, months: {} }
+  const today = todayISO()
+  const todo = months.filter((k) => {
+    const e = store.months[k]
+    return !e || (!e.complete && Date.now() - (e.fetchedAt || 0) > 3 * 3600 * 1000)
+  })
+  for (let i = 0; i < todo.length; i++) {
+    const k = todo[i]
+    const [y, m] = k.split('-').map(Number)
+    if (k > today.slice(0, 7)) continue
+    onProgress?.(i + 1, todo.length)
+    const isCurrent = k === today.slice(0, 7)
+    const { days } = await fetchMonthDays(settings.lat, settings.lon, y, m, isCurrent ? +today.slice(8, 10) : daysInMonth(y, m))
+    store.months[k] = { days, complete: !isCurrent && days.length >= daysInMonth(y, m) - 1, fetchedAt: Date.now() }
+  }
+  return store
 }
 
 // Ergänzt fehlende Monate ab `fromYM` bis heute (der laufende Monat wird immer aktualisiert).
