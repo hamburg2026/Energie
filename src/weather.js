@@ -24,20 +24,34 @@ async function fetchMonth(lat, lon, y, m, lastDay) {
   const json = await res.json()
   const byDay = {}
   for (const w of json.weather || []) {
-    if (w.temperature == null) continue
     const d = w.timestamp.slice(0, 10)
     if (!d.startsWith(`${y}-${mm}`)) continue
-    ;(byDay[d] ||= []).push(w.temperature)
+    const e = (byDay[d] ||= { temps: [], rain: 0, sun: 0 })
+    if (w.temperature != null) e.temps.push(w.temperature)
+    if (w.precipitation != null) e.rain += w.precipitation
+    if (w.sunshine != null) e.sun += w.sunshine
   }
-  const days = Object.keys(byDay).sort()
+  const days = Object.keys(byDay).filter((d) => byDay[d].temps.length >= 12).sort()
   if (!days.length) return null
-  let gtz = 0, tSum = 0
+  let gtz = 0, tSum = 0, rain = 0, sun = 0, summer = 0, hot = 0, frost = 0, ice = 0
+  let tmin = Infinity, tmax = -Infinity
   for (const d of days) {
-    const t = byDay[d].reduce((s, v) => s + v, 0) / byDay[d].length
-    tSum += t
+    const e = byDay[d]
+    const t = e.temps.reduce((s, v) => s + v, 0) / e.temps.length
+    const lo = Math.min(...e.temps), hi = Math.max(...e.temps)
+    tSum += t; rain += e.rain; sun += e.sun
     if (t < HEAT_LIMIT) gtz += ROOM - t
+    if (hi >= 25) summer++
+    if (hi >= 30) hot++
+    if (lo < 0) frost++
+    if (hi < 0) ice++
+    tmin = Math.min(tmin, lo); tmax = Math.max(tmax, hi)
   }
-  return { t: Math.round((tSum / days.length) * 10) / 10, gtz: Math.round(gtz * 10) / 10, days: days.length, src: 'brightsky', station: json.sources?.[0]?.station_name }
+  const r1 = (v) => Math.round(v * 10) / 10
+  return {
+    t: r1(tSum / days.length), tmin: r1(tmin), tmax: r1(tmax), rain: r1(rain), sun: r1(sun / 60),
+    summer, hot, frost, ice, gtz: r1(gtz), days: days.length, src: 'brightsky', station: json.sources?.[0]?.station_name,
+  }
 }
 
 // Ergänzt fehlende Monate ab `fromYM` bis heute (der laufende Monat wird immer aktualisiert).
@@ -53,7 +67,7 @@ export async function updateClimate({ cache, settings, fromYM, onProgress }) {
     const dim = daysInMonth(y, m)
     const isCurrent = y === ty && m === tm
     const e = have[key]
-    if (!e || isCurrent || (e.days && e.days < dim)) todo.push([y, m, isCurrent ? +today.slice(8, 10) : dim, key])
+    if (!e || isCurrent || e.rain == null || (e.days && e.days < dim)) todo.push([y, m, isCurrent ? +today.slice(8, 10) : dim, key])
     m++; if (m > 12) { m = 1; y++ }
   }
   let station = cache?.station

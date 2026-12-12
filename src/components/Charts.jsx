@@ -130,3 +130,54 @@ export function StepChart({ series, endDate, format = (v) => v, height = 240, ti
     </figure>
   )
 }
+
+export function LineChart({ labels, series, format = (v) => v, height = 260, title, zeroBased = false }) {
+  const all = series.flatMap((s) => s.values.filter((v) => v != null))
+  if (!all.length) return null
+  let lo = Math.min(...all), hi = Math.max(...all)
+  if (zeroBased) lo = Math.min(0, lo)
+  const span = hi - lo || 1
+  const step = niceMax(span / 4)
+  lo = Math.floor(lo / step) * step
+  hi = Math.ceil(hi / step) * step
+  const H = height, ih = H - PAD.t - PAD.b, iw = W - PAD.l - PAD.r
+  const x = (i) => PAD.l + (labels.length > 1 ? (i / (labels.length - 1)) * iw : iw / 2)
+  const y = (v) => PAD.t + ih - ((v - lo) / (hi - lo || 1)) * ih
+  const ticks = []
+  for (let v = lo; v <= hi + 1e-9; v += step) ticks.push(v)
+  const every = Math.ceil(labels.length / 12)
+  return (
+    <figure className="chart">
+      {title && <figcaption>{title}</figcaption>}
+      <Legend series={series} />
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={title}>
+        {ticks.map((t, i) => (
+          <g key={i}>
+            <line x1={PAD.l} x2={W - PAD.r} y1={y(t)} y2={y(t)} stroke={Math.abs(t) < 1e-9 ? '#9ca3af' : GRID} />
+            <text x={PAD.l - 8} y={y(t) + 4} textAnchor="end" fontSize="11" fill={MUTED}>{format(t, true)}</text>
+          </g>
+        ))}
+        {labels.map((l, i) => i % every === 0 && (
+          <text key={i} x={x(i)} y={H - PAD.b + 18} textAnchor="middle" fontSize="11" fill={MUTED}>{l}</text>
+        ))}
+        {series.map((s) => {
+          let d = '', pen = false
+          s.values.forEach((v, i) => {
+            if (v == null) { pen = false; return }
+            d += `${pen ? 'L' : 'M'}${x(i)},${y(v)} `; pen = true
+          })
+          return (
+            <g key={s.name}>
+              <path d={d} fill="none" stroke={s.color} strokeWidth={s.dashed ? 2 : 2.5} strokeDasharray={s.dashed ? '6 4' : undefined} strokeLinejoin="round" strokeLinecap="round" />
+              {!s.dashed && s.values.map((v, i) => v != null && (
+                <circle key={i} cx={x(i)} cy={y(v)} r="3.5" fill={s.color} stroke="#fff" strokeWidth="1.5">
+                  <title>{`${labels[i]} · ${s.name}: ${format(v)}`}</title>
+                </circle>
+              ))}
+            </g>
+          )
+        })}
+      </svg>
+    </figure>
+  )
+}

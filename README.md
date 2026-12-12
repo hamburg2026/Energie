@@ -10,6 +10,8 @@ Web-App für Gas, Strom und Wasser: Zählerstände erfassen, Verbrauch witterung
 - **Verbrauch & Wetter** – Verbrauch pro Jahr, Verbrauch pro Gradtag, Winter- und Sommertemperaturen, alle Ablesezeiträume
 - **Tarifcheck** – Kosten deines Tarifs (inkl. angekündigter Preiserhöhungen) gegen erfasste Angebote, mit Wechselschwelle
 - **Preisentwicklung** – Arbeits- und Grundpreis über die Zeit, tatsächlich gezahlte Preise laut Rechnungen
+- **Wetterhistorie** – Temperaturverlauf, Tiefst-/Höchstwerte, Niederschlag, Sonnenstunden, Frost- und Sommertage, Gradtage je Jahr und Monat im Vergleich zum Mittel
+- **Präsentation** – PowerPoint-Datei mit frei wählbaren Inhalten (Verbrauch, Kosten, Tarifvergleich, Wetter) und echten, bearbeitbaren Diagrammen
 - **Zähler, Tarife, Rechnungen** – Stammdaten, bei Gas mit Zustandszahl und Brennwert
 - **Datensicherung** – Export als JSON, optional mit Passwort verschlüsselt (AES-256-GCM, PBKDF2 mit 200.000 Runden); gleiches Format wie die Finance-App
 

@@ -10,6 +10,8 @@ import PriceHistory from './components/PriceHistory'
 import Invoices from './components/Invoices'
 import Settings from './components/Settings'
 import DataBackup from './components/DataBackup'
+import WeatherHistory from './components/WeatherHistory'
+import Report from './components/Report'
 
 class ErrorBoundary extends Component {
   constructor(props) { super(props); this.state = { error: null } }
@@ -64,6 +66,8 @@ const NAV_GROUPS = [
       { id: 'analysis',    label: 'Verbrauch & Wetter',  icon: '🌡️', component: Analysis },
       { id: 'tariffCheck', label: 'Tarifcheck',          icon: '✅', component: TariffCheck },
       { id: 'prices',      label: 'Preisentwicklung',    icon: '📈', component: PriceHistory },
+      { id: 'weather',     label: 'Wetterhistorie',      icon: '☀️', component: WeatherHistory },
+      { id: 'report',      label: 'Präsentation',        icon: '📽️', component: Report },
     ],
   },
   {
