@@ -6,11 +6,11 @@ Web-App für Gas, Strom und Wasser: Zählerstände erfassen, Verbrauch witterung
 
 ## Funktionen
 
-- **Dashboard** – Jahreskosten je Energieart, Zählerstand erfassen, Empfehlungen
+- **Dashboard** – Jahreskosten, Arbeitspreis, Zählerstand erfassen mit letzten Ablesungen, Wetter aktuell, Monat und Heizsaison bisher, Verbrauch pro Jahr, Preisentwicklung, Wetter des Jahres, Empfehlungen
 - **Verbrauch & Wetter** – Verbrauch pro Jahr, Verbrauch pro Gradtag, Winter- und Sommertemperaturen, alle Ablesezeiträume
 - **Tarifcheck** – Kosten deines Tarifs (inkl. angekündigter Preiserhöhungen) gegen erfasste Angebote, mit Wechselschwelle
 - **Preisentwicklung** – Arbeits- und Grundpreis über die Zeit, tatsächlich gezahlte Preise laut Rechnungen
-- **Wetterhistorie** – frei zoombarer Zeitverlauf bis auf Tageswerte (Temperatur, Niederschlag, Sonne), Temperaturverlauf, Tiefst-/Höchstwerte, Niederschlag, Sonnenstunden, Frost- und Sommertage, Gradtage je Jahr und Monat im Vergleich zum Mittel
+- **Wetterhistorie** – Jahre vergleichen (Kurven übereinander oder Balken nebeneinander, monatlich, aufsummiert oder als Tageswerte), Zeitraum von–bis auswerten mit Mittelwerten und Trend, frei zoombarer Zeitverlauf bis auf Tageswerte (Temperatur, Niederschlag, Sonne), Temperaturverlauf, Tiefst-/Höchstwerte, Niederschlag, Sonnenstunden, Frost- und Sommertage, Gradtage je Jahr und Monat im Vergleich zum Mittel
 - **Präsentation** – PowerPoint-Datei mit frei wählbaren Inhalten (Verbrauch, Kosten, Tarifvergleich, Wetter) und echten, bearbeitbaren Diagrammen
 - **Zähler, Tarife, Rechnungen** – Stammdaten, bei Gas mit Zustandszahl und Brennwert
 - **iCloud-Abgleich** – gemeinsame, verschlüsselte Datei `energie-daten.enc.json` in iCloud Drive für alle Geräte; beim Einlesen werden die Daten zusammengeführt (neue Einträge beider Geräte bleiben erhalten, die neuere Änderung gewinnt, Gelöschtes kommt nicht zurück)

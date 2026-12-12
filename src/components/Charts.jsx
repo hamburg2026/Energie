@@ -24,7 +24,8 @@ function Legend({ series }) {
   )
 }
 
-export function BarChart({ labels, series, format = (v) => v, height = 260, title, min = 0 }) {
+export function BarChart({ labels, series, format = (v) => v, height = 260, title, min = 0 , width = 720}) {
+  const W = width
   const all = series.flatMap((s) => s.values.filter((v) => v != null))
   const max = niceMax(Math.max(0, ...all) * 1.08)
   const lo = Math.min(min, ...all, 0)
@@ -81,7 +82,8 @@ export function BarChart({ labels, series, format = (v) => v, height = 260, titl
   )
 }
 
-export function StepChart({ series, endDate, format = (v) => v, height = 240, title }) {
+export function StepChart({ series, endDate, format = (v) => v, height = 240, title , width = 720}) {
+  const W = width
   const pts = series.flatMap((s) => s.points)
   if (!pts.length) return null
   const t0 = Math.min(...pts.map((p) => toUTC(p.date)))
@@ -132,7 +134,8 @@ export function StepChart({ series, endDate, format = (v) => v, height = 240, ti
   )
 }
 
-export function LineChart({ labels, series, format = (v) => v, height = 260, title, zeroBased = false }) {
+export function LineChart({ labels, series, format = (v) => v, height = 260, title, zeroBased = false, xTicks, dots = true , width = 720}) {
+  const W = width
   const all = series.flatMap((s) => s.values.filter((v) => v != null))
   if (!all.length) return null
   let lo = Math.min(...all), hi = Math.max(...all)
@@ -158,7 +161,7 @@ export function LineChart({ labels, series, format = (v) => v, height = 260, tit
             <text x={PAD.l - 8} y={y(t) + 4} textAnchor="end" fontSize="11" fill={MUTED}>{format(t, true)}</text>
           </g>
         ))}
-        {labels.map((l, i) => i % every === 0 && (
+        {(xTicks || labels.map((l, i) => [i, l]).filter(([i]) => i % every === 0)).map(([i, l]) => (
           <text key={i} x={x(i)} y={H - PAD.b + 18} textAnchor="middle" fontSize="11" fill={MUTED}>{l}</text>
         ))}
         {series.map((s) => {
@@ -169,8 +172,8 @@ export function LineChart({ labels, series, format = (v) => v, height = 260, tit
           })
           return (
             <g key={s.name}>
-              <path d={d} fill="none" stroke={s.color} strokeWidth={s.dashed ? 2 : 2.5} strokeDasharray={s.dashed ? '6 4' : undefined} strokeLinejoin="round" strokeLinecap="round" />
-              {!s.dashed && s.values.map((v, i) => v != null && (
+              <path d={d} fill="none" stroke={s.color} strokeWidth={s.dashed ? 2 : dots ? 2.5 : 1.8} strokeDasharray={s.dashed ? '6 4' : undefined} strokeLinejoin="round" strokeLinecap="round" />
+              {dots && !s.dashed && s.values.map((v, i) => v != null && (
                 <circle key={i} cx={x(i)} cy={y(v)} r="3.5" fill={s.color} stroke="#fff" strokeWidth="1.5">
                   <title>{`${labels[i]} · ${s.name}: ${format(v)}`}</title>
                 </circle>
@@ -187,7 +190,8 @@ export function LineChart({ labels, series, format = (v) => v, height = 260, tit
 const MONTH_SHORT = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez']
 const DAY = 86400000
 
-export function TimeSeriesChart({ points, metric, resolution, from, to, onZoom, height = 300, format = (v) => v }) {
+export function TimeSeriesChart({ points, metric, resolution, from, to, onZoom, height = 300, format = (v) => v , width = 720}) {
+  const W = width
   const [hover, setHover] = useState(null)
   const [drag, setDrag] = useState(null)
   const clipId = useId().replace(/:/g, '')

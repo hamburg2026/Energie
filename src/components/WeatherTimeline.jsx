@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useData } from '../DataContext'
-import { useLS } from '../store'
 import { loadDaily, aggregateDays } from '../weather'
 import { todayISO, addDays, daysBetween, toUTC, fmtDate } from '../calc'
 import { fmtDec, fmtInt } from '../fmt'
@@ -22,8 +21,7 @@ const monthLabel = (d) => `${MONTH_NAMES[+d.slice(5, 7) - 1]} ${d.slice(0, 4)}`
 const monthEnd = (d) => { const [y, m] = d.split('-').map(Number); return iso(Date.UTC(y, m, 0)) }
 
 export default function WeatherTimeline() {
-  const { climate, settings } = useData()
-  const [daily, setDaily] = useLS('dailyWeather', { months: {} })
+  const { climate, settings, dailyWeather: daily, mergeDaily: setDaily } = useData()
   const today = todayISO()
   const firstMonth = Object.keys(climate).sort()[0] || today.slice(0, 7)
   const minDate = `${firstMonth}-01`

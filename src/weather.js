@@ -109,3 +109,29 @@ export async function updateClimate({ cache, settings, fromYM, onProgress }) {
   }
   return { months, station, updatedAt: new Date().toISOString() }
 }
+
+const CONDITIONS = {
+  'clear-day': ['☀️', 'Sonnig'], 'clear-night': ['🌙', 'Klar'], 'partly-cloudy-day': ['⛅', 'Teils bewölkt'], 'partly-cloudy-night': ['☁️', 'Teils bewölkt'],
+  cloudy: ['☁️', 'Bewölkt'], fog: ['🌫️', 'Nebel'], wind: ['💨', 'Windig'], rain: ['🌧️', 'Regen'], sleet: ['🌨️', 'Schneeregen'],
+  snow: ['❄️', 'Schnee'], hail: ['🌨️', 'Hagel'], thunderstorm: ['⛈️', 'Gewitter'],
+}
+
+// Aktuelles Wetter (Bright Sky), 20 Minuten zwischengespeichert.
+export async function fetchCurrent(settings) {
+  const key = `currentWeather:${settings.lat},${settings.lon}`
+  try {
+    const c = JSON.parse(sessionStorage.getItem(key) || 'null')
+    if (c && Date.now() - c.at < 20 * 60 * 1000) return c.data
+  } catch { /* ignorieren */ }
+  const res = await fetch(`https://api.brightsky.dev/current_weather?lat=${settings.lat}&lon=${settings.lon}&tz=Europe/Berlin`)
+  if (!res.ok) throw new Error(`Bright Sky antwortet mit ${res.status}`)
+  const j = await res.json()
+  const w = j.weather || {}
+  const [icon, text] = CONDITIONS[w.icon] || CONDITIONS[w.condition] || ['🌡️', '']
+  const data = {
+    t: w.temperature, icon, text, wind: w.wind_speed_10 ?? w.wind_speed_30 ?? w.wind_speed_60, humidity: w.relative_humidity,
+    rain: w.precipitation_60 ?? w.precipitation_30 ?? w.precipitation_10, cloud: w.cloud_cover, at: w.timestamp, station: j.sources?.[0]?.station_name,
+  }
+  try { sessionStorage.setItem(key, JSON.stringify({ at: Date.now(), data })) } catch { /* ignorieren */ }
+  return data
+}

@@ -37,6 +37,9 @@ export function DataProvider({ children }) {
   const [invoices, setInvoices] = useCollection('invoices')
   const [settingsRaw, setSettingsRaw] = useLS('settings', DEFAULT_SETTINGS)
   const [climateCache, setClimateCacheRaw] = useLS('climateCache', { months: {} })
+  const [dailyWeather, setDailyWeatherRaw] = useLS('dailyWeather', { months: {} })
+  // Tageswerte mehrerer Ansichten zusammenführen statt sich gegenseitig zu überschreiben
+  const mergeDaily = useCallback((store) => setDailyWeatherRaw((prev) => (prev?.loc === store.loc ? { ...store, months: { ...prev.months, ...store.months } } : store)), [setDailyWeatherRaw])
   const settings = { ...DEFAULT_SETTINGS, ...settingsRaw }
   const setSettings = useCallback((s) => { setSettingsRaw({ ...s, updatedAt: Date.now() }); touch() }, [setSettingsRaw])
   const setClimateCache = useCallback((c) => setClimateCacheRaw({ ...c, updatedAt: Date.now() }), [setClimateCacheRaw])
@@ -47,7 +50,7 @@ export function DataProvider({ children }) {
   }, [meters, tariffs, invoices])
   const value = {
     meters, setMeters, readings, setReadings, tariffs, setTariffs, invoices, setInvoices,
-    settings, setSettings, climateCache, setClimateCache, climate, activeMedia,
+    settings, setSettings, climateCache, setClimateCache, climate, activeMedia, dailyWeather, mergeDaily,
   }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
