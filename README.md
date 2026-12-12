@@ -2,7 +2,7 @@
 
 Web-App für Gas, Strom und Wasser: Zählerstände erfassen, Verbrauch witterungsbereinigt auswerten, Tarife und Angebote vergleichen.
 
-**App:** https://hamburg2026.github.io/energie/
+**App:** https://hamburg2026.github.io/Energie/
 
 ## Funktionen
 

@@ -2,7 +2,8 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 
-const base = process.env.GITHUB_PAGES === 'true' ? '/energie/' : '/'
+// Relativer Pfad: funktioniert unabhängig von Groß-/Kleinschreibung des Repository-Namens
+const base = process.env.GITHUB_PAGES === 'true' ? './' : '/'
 
 export default defineConfig({
   base,
