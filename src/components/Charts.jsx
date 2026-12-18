@@ -302,25 +302,29 @@ export function TimeSeriesChart({ points, metric, resolution, from, to, onZoom, 
   )
 }
 
-// Punktwolke, z. B. Vorlauftemperatur über Außentemperatur
-export function ScatterChart({ points, xLabel, yLabel, format = (v) => v, height = 280, title, width = 720, color = 'var(--color-primary)' }) {
-  if (!points.length) return null
+// Punktwolke mit optionalen Linien, z. B. gemessener Vorlauf über Außentemperatur samt Heizkennlinie
+export function ScatterChart({ points, lines = [], xLabel, yLabel, format = (v) => v, height = 280, title, width = 720, color = 'var(--color-primary)', xDomain, yDomain, legend }) {
+  const clipId = useId().replace(/:/g, '')
+  const all = [...points, ...lines.flatMap((l) => l.points)]
+  if (!all.length) return null
   const W = width, H = height, ih = H - PAD.t - PAD.b, iw = W - PAD.l - PAD.r
-  const range = (vals) => {
-    let lo = Math.min(...vals), hi = Math.max(...vals)
+  const range = (vals, dom) => {
+    let lo = dom ? dom[0] : Math.min(...vals), hi = dom ? dom[1] : Math.max(...vals)
     if (hi - lo < 4) { lo -= 2; hi += 2 }
     const step = niceMax((hi - lo) / 4)
     return [Math.floor(lo / step) * step, Math.ceil(hi / step) * step, step]
   }
-  const [x0, x1, xs] = range(points.map((p) => p.x))
-  const [y0, y1, ys] = range(points.map((p) => p.y))
+  const [x0, x1, xs] = range(all.map((p) => p.x), xDomain)
+  const [y0, y1, ys] = range(all.map((p) => p.y), yDomain)
   const x = (v) => PAD.l + ((v - x0) / (x1 - x0)) * iw
   const y = (v) => PAD.t + ih - ((v - y0) / (y1 - y0)) * ih
   const ticks = (a, b, s) => { const t = []; for (let v = a; v <= b + 1e-9; v += s) t.push(v); return t }
   return (
     <figure className="chart">
       {title && <figcaption>{title}</figcaption>}
+      {legend && <Legend series={legend} />}
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={title}>
+        <defs><clipPath id={clipId}><rect x={PAD.l} y={PAD.t} width={iw} height={ih} /></clipPath></defs>
         {ticks(y0, y1, ys).map((t) => (
           <g key={`y${t}`}>
             <line x1={PAD.l} x2={W - PAD.r} y1={y(t)} y2={y(t)} stroke={GRID} />
@@ -328,12 +332,20 @@ export function ScatterChart({ points, xLabel, yLabel, format = (v) => v, height
           </g>
         ))}
         {ticks(x0, x1, xs).map((t) => (
-          <text key={`x${t}`} x={x(t)} y={H - PAD.b + 18} textAnchor="middle" fontSize="11" fill={MUTED}>{format(t)}</text>
+          <g key={`x${t}`}>
+            {Math.abs(t) < 1e-9 && <line x1={x(t)} x2={x(t)} y1={PAD.t} y2={PAD.t + ih} stroke="#d1d5db" />}
+            <text x={x(t)} y={H - PAD.b + 18} textAnchor="middle" fontSize="11" fill={MUTED}>{format(t)}</text>
+          </g>
         ))}
         {xLabel && <text x={W - PAD.r} y={H - 4} textAnchor="end" fontSize="11" fill={MUTED}>{xLabel}</text>}
         {yLabel && <text x={PAD.l} y={12} fontSize="11" fill={MUTED}>{yLabel}</text>}
+        <g clipPath={`url(#${clipId})`}>
+          {lines.map((l, i) => (
+            <path key={i} d={l.points.map((p, j) => `${j ? 'L' : 'M'}${x(p.x)},${y(p.y)}`).join(' ')} fill="none" stroke={l.color} strokeWidth={l.width || 2.5} strokeDasharray={l.dashed ? '7 5' : undefined} strokeLinecap="round" strokeLinejoin="round" />
+          ))}
+        </g>
         {points.map((p, i) => (
-          <circle key={i} cx={x(p.x)} cy={y(p.y)} r="5" fill={p.color || color} fillOpacity="0.8" stroke="#fff" strokeWidth="1.5">
+          <circle key={i} cx={x(p.x)} cy={y(p.y)} r={p.r || 5} fill={p.color || color} fillOpacity="0.85" stroke="#fff" strokeWidth="1.5">
             {p.label && <title>{p.label}</title>}
           </circle>
         ))}

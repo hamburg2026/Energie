@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { useData } from '../DataContext'
 import { uid } from '../store'
-import { todayISO, fmtDate } from '../calc'
+import { todayISO, fmtDate, readingsFor, factorAt } from '../calc'
 import { fmtDec, fmtInt } from '../fmt'
-import { fetchOutsideAt } from '../weather'
-import { BOILER_FIELDS, FIELD, parseScreenshot, mergeResults, plausible, parseGermanNumber, sortLogs, summary, hints, toCSV, SETTING_FIELDS, settingChanges } from '../boiler'
+import { fetchOutsideAt, loadDaily } from '../weather'
+import { BOILER_FIELDS, FIELD, parseScreenshot, mergeResults, plausible, parseGermanNumber, sortLogs, summary, hints, toCSV, SETTING_FIELDS, settingChanges, signature, burnerPower } from '../boiler'
 import { Field, Empty, RecCard, Stat } from './ui'
 import { fetchSnapshot, startLogin, finishLogin, hasPendingLogin, tokenStatus, logout, redirectUri, MAPPED_KEYS, withDerived } from '../viessmann'
-import { LineChart, BarChart, ScatterChart } from './Charts'
+import { LineChart, BarChart } from './Charts'
+import { PlantSchema, HeatCurvePanel, SignaturePanel } from './BoilerViz'
 
 const pad = (n) => String(n).padStart(2, '0')
 const localDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
@@ -246,7 +247,7 @@ function ViessmannPanel({ onSnapshot, lastRaw }) {
 }
 
 export default function Boiler() {
-  const { boilerLogs, setBoilerLogs, settings } = useData()
+  const { boilerLogs, setBoilerLogs, settings, dailyWeather, mergeDaily, meters, readings } = useData()
   const fileRef = useRef(null)
   const [draft, setDraft] = useState(null)
   const [busy, setBusy] = useState('')
@@ -256,6 +257,26 @@ export default function Boiler() {
   const { last, lastIv, ivs, lifetimePerStart } = summary(derived)
   const tips = hints(derived)
   const changes = settingChanges(derived)
+  const sig = signature(ivs, dailyWeather?.loc === `${settings.lat},${settings.lon}` ? dailyWeather : null)
+  const gasMeter = meters.find((m) => m.medium === 'gas')
+  const power = gasMeter ? burnerPower(ivs, gasMeter, readingsFor(gasMeter.id, readings), factorAt) : null
+
+  // Tageswerte des Wetters für die Zeiträume zwischen den Einträgen nachladen (Energiesignatur)
+  const firstMonth = logs[0]?.date.slice(0, 7), lastMonth = logs[logs.length - 1]?.date.slice(0, 7)
+  useEffect(() => {
+    if (!firstMonth || ivs.length === 0) return
+    const loc = `${settings.lat},${settings.lon}`
+    const store = dailyWeather?.loc === loc ? dailyWeather : { loc, months: {} }
+    const months = []
+    let [y, m] = firstMonth.split('-').map(Number)
+    while (`${y}-${String(m).padStart(2, '0')}` <= lastMonth) { months.push(`${y}-${String(m).padStart(2, '0')}`); m++; if (m > 12) { m = 1; y++ } }
+    const todo = months.filter((k) => { const e = store.months[k]; return !e || (!e.complete && Date.now() - (e.fetchedAt || 0) > 3 * 3600 * 1000) })
+    if (!todo.length) return
+    let off = false
+    loadDaily({ cache: store, settings, months: todo }).then((st) => !off && mergeDaily(st)).catch(() => {})
+    return () => { off = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [firstMonth, lastMonth, ivs.length, settings.lat, settings.lon])
 
   async function handleFiles(files) {
     if (!files?.length) return
@@ -331,8 +352,6 @@ export default function Boiler() {
     { name: 'Außen', color: '#2563eb', values: logs.map((l) => l.values?.aussenTemp ?? l.outside ?? null) },
   ].filter((s) => s.values.some((v) => v != null))
   const ivLabels = ivs.map((iv) => `${iv.to.date.slice(8, 10)}.${iv.to.date.slice(5, 7)}.`)
-  const scatter = logs.filter((l) => l.values?.vorlauf != null && (l.values?.aussenTemp ?? l.outside) != null && l.values?.brenner !== false)
-    .map((l) => { const t = l.values.aussenTemp ?? l.outside; return { x: t, y: l.values.vorlauf, label: `${fmtDate(l.date)} ${l.time || ''}: ${fmtDec(t, 1)} °C außen → ${fmtDec(l.values.vorlauf, 1)} °C Vorlauf` } })
 
   return (
     <>
@@ -359,6 +378,7 @@ export default function Boiler() {
       {last ? (
         <div className="module">
           <h2>Auswertung</h2>
+          <PlantSchema log={last} />
           <div className="dashboard-grid">
             <Stat label="Laufzeit pro Brennerstart" value={lastIv?.runtimePerStart != null ? `${fmtInt(lastIv.runtimePerStart * 60)} min` : lifetimePerStart != null ? `${fmtInt(lifetimePerStart * 60)} min` : '–'}
               sub={lastIv ? `seit ${fmtDate(lastIv.from.date)}${lifetimePerStart != null ? ` · gesamt ${fmtInt(lifetimePerStart * 60)} min` : ''}` : 'gesamt seit Einbau'} />
@@ -389,7 +409,8 @@ export default function Boiler() {
           {logs.length >= 2 && tempSeries.length > 0 && <LineChart title="Temperaturen (°C)" labels={labels} series={tempSeries} format={(v) => fmtDec(v, 0)} />}
           {ivs.length > 0 && <BarChart title="Brennerlaufzeit pro Tag (h)" labels={ivLabels} series={[{ name: 'h pro Tag', color: '#dc2626', values: ivs.map((iv) => Math.round(iv.hoursPerDay * 10) / 10) }]} format={(v) => fmtDec(v, 1)} />}
           {ivs.length > 0 && <BarChart title="Minuten Laufzeit pro Brennerstart" labels={ivLabels} series={[{ name: 'min pro Start', color: '#0f766e', values: ivs.map((iv) => (iv.runtimePerStart != null ? Math.round(iv.runtimePerStart * 60) : null)) }]} format={(v) => fmtInt(v)} />}
-          {scatter.length >= 2 && <ScatterChart title="Heizkurve: Vorlauf über Außentemperatur" xLabel="außen °C" yLabel="Vorlauf °C" points={scatter} format={(v) => fmtDec(v, 0)} />}
+          <HeatCurvePanel logs={logs} last={last} />
+          <SignaturePanel sig={sig} power={power} />
           {logs.length < 2 && <p className="muted small">Ab dem zweiten Eintrag erscheinen Verläufe, Laufzeit pro Tag und die Heizkurve. Am aussagekräftigsten sind regelmäßige Einträge, z. B. einmal pro Woche, bei unterschiedlichem Wetter.</p>}
         </div>
       ) : (
