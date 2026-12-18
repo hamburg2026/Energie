@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useData } from '../DataContext'
 import { uid } from '../store'
 import { todayISO, fmtDate } from '../calc'
@@ -6,6 +6,7 @@ import { fmtDec, fmtInt } from '../fmt'
 import { fetchOutsideAt } from '../weather'
 import { BOILER_FIELDS, FIELD, parseScreenshot, mergeResults, plausible, parseGermanNumber, sortLogs, summary, hints, toCSV } from '../boiler'
 import { Field, Empty, RecCard, Stat } from './ui'
+import { fetchSnapshot, startLogin, finishLogin, hasPendingLogin, tokenStatus, logout, redirectUri, MAPPED_KEYS } from '../viessmann'
 import { LineChart, BarChart, ScatterChart } from './Charts'
 
 const pad = (n) => String(n).padStart(2, '0')
@@ -122,6 +123,127 @@ function LogForm({ initial, onSave, onCancel }) {
   )
 }
 
+function ViessmannPanel({ onSnapshot, lastRaw }) {
+  const { settings, setSettings } = useData()
+  const clientId = settings.viessmannClientId || ''
+  const [setup, setSetup] = useState(!clientId)
+  const [idInput, setIdInput] = useState(clientId)
+  const [offline, setOffline] = useState(!!settings.viessmannOffline)
+  const [busy, setBusy] = useState('')
+  const [msg, setMsg] = useState(null)
+  const [status, setStatus] = useState(() => tokenStatus())
+  const [copied, setCopied] = useState(false)
+
+  async function fetchNow(afterLogin = false) {
+    setMsg(null); setBusy('Rufe Werte bei Viessmann ab …')
+    try {
+      const snap = await fetchSnapshot(clientId)
+      if (!snap) {
+        if (afterLogin) throw new Error('Anmeldung hat nicht geklappt. Bitte noch einmal versuchen.')
+        setBusy('Weiter zur Anmeldung bei Viessmann …')
+        await startLogin({ clientId, offline: !!settings.viessmannOffline })
+        return
+      }
+      const n = Object.keys(snap.values).length
+      await onSnapshot(snap)
+      setMsg({ level: 'good', text: `${n} Werte übernommen, ${Object.keys(snap.raw).length} Werte insgesamt gespeichert.` })
+    } catch (e) {
+      setMsg({ level: 'info', text: e.message || String(e) })
+    } finally {
+      setBusy(''); setStatus(tokenStatus())
+    }
+  }
+
+  useEffect(() => {
+    if (!hasPendingLogin()) return
+    setBusy('Anmeldung wird abgeschlossen …')
+    finishLogin()
+      .then((t) => { if (t) return fetchNow(true) })
+      .catch((e) => setMsg({ level: 'info', text: e.message || String(e) }))
+      .finally(() => { setBusy(''); setStatus(tokenStatus()) })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  function saveSetup(e) {
+    e.preventDefault()
+    const id = idInput.trim()
+    if (!id) return setMsg({ level: 'info', text: 'Bitte die Client-ID aus dem Developer Portal eintragen.' })
+    if (id !== clientId || offline !== !!settings.viessmannOffline) { logout(); setStatus(null) }
+    setSettings({ ...settings, viessmannClientId: id, viessmannOffline: offline })
+    setSetup(false); setMsg(null)
+  }
+
+  function copyUri() {
+    navigator.clipboard?.writeText(redirectUri()).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000) }).catch(() => {})
+  }
+
+  const timeStr = (ms) => new Date(ms).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })
+
+  return (
+    <div className="module">
+      <div className="module-head">
+        <h2>Von Viessmann abrufen</h2>
+        {clientId && !setup && <button className="link" onClick={() => setSetup(true)}>Einrichtung</button>}
+      </div>
+      {setup ? (
+        <form onSubmit={saveSetup}>
+          <ol className="steps small">
+            <li>Im <a href="https://developer.viessmann-climatesolutions.com" target="_blank" rel="noreferrer">Viessmann Developer Portal</a> mit den ViCare-Zugangsdaten anmelden.</li>
+            <li>Unter „Clients“ einen neuen Client anlegen, Google reCAPTCHA <strong>aus</strong>.</li>
+            <li>Als Redirect URI genau diese Adresse eintragen:<br />
+              <code style={{ wordBreak: 'break-all' }}>{redirectUri()}</code>{' '}
+              <button type="button" className="link" onClick={copyUri}>{copied ? 'kopiert ✓' : 'kopieren'}</button>
+            </li>
+            <li>Die angezeigte Client-ID hier eintragen.</li>
+          </ol>
+          <div className="form-row">
+            <Field label="Client-ID" wide><input value={idInput} onChange={(e) => setIdInput(e.target.value)} autoCapitalize="off" autoCorrect="off" spellCheck={false} /></Field>
+          </div>
+          <label className="check-row small" style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-start', margin: '0.5rem 0' }}>
+            <input type="checkbox" checked={offline} onChange={(e) => setOffline(e.target.checked)} />
+            <span>Angemeldet bleiben (Dauerzugang). Bequemer, aber ein gestohlener Zugang bliebe gültig, bis du ihn widerrufst. Ohne Haken meldest du dich bei jedem Abruf kurz bei Viessmann an.</span>
+          </label>
+          <div className="btn-row">
+            <button type="submit">Speichern</button>
+            {clientId && <button type="button" className="btn-secondary" onClick={() => setSetup(false)}>Abbrechen</button>}
+          </div>
+          <p className="muted small">Dein Passwort gibst du nur auf der Seite von Viessmann ein. Der Zugangsschlüssel bleibt auf diesem Gerät und wird weder abgeglichen noch gesichert. Die App liest nur, sie ändert keine Einstellungen.</p>
+        </form>
+      ) : (
+        <>
+          <div className="btn-row">
+            <button onClick={() => fetchNow()} disabled={!!busy}>🔄 Werte von Viessmann holen</button>
+            {status && <button className="btn-secondary" disabled={!!busy} onClick={() => { logout(); setStatus(null); setMsg({ level: 'neutral', text: 'Abgemeldet. Der Zugangsschlüssel wurde von diesem Gerät gelöscht.' }) }}>Abmelden</button>}
+          </div>
+          <p className="muted small">
+            {status ? (status.valid ? `Angemeldet bis ${timeStr(status.until)}${status.canRefresh ? ', danach automatisch verlängert' : ''}.` : status.canRefresh ? 'Angemeldet (Dauerzugang).' : 'Nicht angemeldet.') : 'Nicht angemeldet – beim Abruf öffnet sich die Anmeldung von Viessmann.'}
+          </p>
+        </>
+      )}
+      {busy && <p className="muted small">⏳ {busy}</p>}
+      {msg && <RecCard level={msg.level}>{msg.text}</RecCard>}
+      {lastRaw && !setup && (
+        <details style={{ marginTop: '0.75rem' }}>
+          <summary className="small">Alle gelieferten Werte des letzten Abrufs ({Object.keys(lastRaw.raw).length})</summary>
+          <p className="muted small">Fett = wird in die Auswertung übernommen. Stand {fmtDate(lastRaw.date)} {lastRaw.time}.</p>
+          <div className="table-wrapper">
+            <table>
+              <tbody>
+                {Object.keys(lastRaw.raw).sort().map((k) => (
+                  <tr key={k}>
+                    <td style={{ fontFamily: 'monospace', fontSize: '0.75rem', wordBreak: 'break-all', fontWeight: MAPPED_KEYS.has(k) ? 700 : 400 }}>{k}</td>
+                    <td className="num small nowrap">{Array.isArray(lastRaw.raw[k]) ? lastRaw.raw[k].join(' · ') : String(lastRaw.raw[k])}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )}
+    </div>
+  )
+}
+
 export default function Boiler() {
   const { boilerLogs, setBoilerLogs, settings } = useData()
   const fileRef = useRef(null)
@@ -180,6 +302,15 @@ export default function Boiler() {
     setDraft(null)
   }
 
+  async function saveSnapshot(snap) {
+    const n = new Date()
+    const date = localDate(n), time = localTime(n)
+    // zweiter Abruf in derselben Minute ersetzt den ersten ohne Rückfrage
+    const same = boilerLogs.find((l) => l.date === date && l.time === time && l.source === 'viessmann')
+    await save({ id: same?.id || uid(), date, time, values: snap.values, raw: snap.raw, source: 'viessmann', note: '' })
+  }
+  const lastRaw = [...logs].reverse().find((l) => l.raw)
+
   function exportCSV() {
     const blob = new Blob([toCSV(boilerLogs)], { type: 'text/csv;charset=utf-8' })
     const url = URL.createObjectURL(blob)
@@ -202,6 +333,7 @@ export default function Boiler() {
 
   return (
     <>
+      <ViessmannPanel onSnapshot={saveSnapshot} lastRaw={lastRaw} />
       <div className="module">
         <div className="module-head">
           <h2>Screenshots einlesen</h2>
@@ -264,7 +396,7 @@ export default function Boiler() {
               <tbody>
                 {[...logs].reverse().map((l) => (
                   <tr key={l.id}>
-                    <td className="nowrap">{fmtDate(l.date)} {l.time}{l.note ? <div className="muted small">{l.note}</div> : null}</td>
+                    <td className="nowrap">{fmtDate(l.date)} {l.time}{l.source === 'viessmann' ? ' 🔄' : ''}{l.note ? <div className="muted small">{l.note}</div> : null}</td>
                     <td className="num">{l.outside != null ? `${fmtDec(l.outside, 1)} °C` : '–'}</td>
                     {BOILER_FIELDS.filter((f) => logs.some((x) => x.values?.[f.id] != null)).map((f) => <td key={f.id} className="num nowrap">{fmtValue(f, l.values?.[f.id])}</td>)}
                     <td className="num nowrap">
