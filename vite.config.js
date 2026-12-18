@@ -52,6 +52,12 @@ export default defineConfig({
             options: { cacheName: 'brightsky-cache', expiration: { maxEntries: 100, maxAgeSeconds: 60 * 60 * 24 * 30 } },
           },
           {
+            // Texterkennung (Tesseract: Worker, WebAssembly, deutsche Sprachdaten) für Offline-Nutzung
+            urlPattern: /^https:\/\/cdn\.jsdelivr\.net\/npm\/(tesseract\.js|tesseract\.js-core|@tesseract\.js-data)@?.*/i,
+            handler: 'CacheFirst',
+            options: { cacheName: 'tesseract-cache', expiration: { maxEntries: 20, maxAgeSeconds: 60 * 60 * 24 * 365 } },
+          },
+          {
             urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
             handler: 'CacheFirst',
             options: {

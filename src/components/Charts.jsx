@@ -301,3 +301,43 @@ export function TimeSeriesChart({ points, metric, resolution, from, to, onZoom, 
     </figure>
   )
 }
+
+// Punktwolke, z. B. Vorlauftemperatur über Außentemperatur
+export function ScatterChart({ points, xLabel, yLabel, format = (v) => v, height = 280, title, width = 720, color = 'var(--color-primary)' }) {
+  if (!points.length) return null
+  const W = width, H = height, ih = H - PAD.t - PAD.b, iw = W - PAD.l - PAD.r
+  const range = (vals) => {
+    let lo = Math.min(...vals), hi = Math.max(...vals)
+    if (hi - lo < 4) { lo -= 2; hi += 2 }
+    const step = niceMax((hi - lo) / 4)
+    return [Math.floor(lo / step) * step, Math.ceil(hi / step) * step, step]
+  }
+  const [x0, x1, xs] = range(points.map((p) => p.x))
+  const [y0, y1, ys] = range(points.map((p) => p.y))
+  const x = (v) => PAD.l + ((v - x0) / (x1 - x0)) * iw
+  const y = (v) => PAD.t + ih - ((v - y0) / (y1 - y0)) * ih
+  const ticks = (a, b, s) => { const t = []; for (let v = a; v <= b + 1e-9; v += s) t.push(v); return t }
+  return (
+    <figure className="chart">
+      {title && <figcaption>{title}</figcaption>}
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={title}>
+        {ticks(y0, y1, ys).map((t) => (
+          <g key={`y${t}`}>
+            <line x1={PAD.l} x2={W - PAD.r} y1={y(t)} y2={y(t)} stroke={GRID} />
+            <text x={PAD.l - 8} y={y(t) + 4} textAnchor="end" fontSize="11" fill={MUTED}>{format(t)}</text>
+          </g>
+        ))}
+        {ticks(x0, x1, xs).map((t) => (
+          <text key={`x${t}`} x={x(t)} y={H - PAD.b + 18} textAnchor="middle" fontSize="11" fill={MUTED}>{format(t)}</text>
+        ))}
+        {xLabel && <text x={W - PAD.r} y={H - 4} textAnchor="end" fontSize="11" fill={MUTED}>{xLabel}</text>}
+        {yLabel && <text x={PAD.l} y={12} fontSize="11" fill={MUTED}>{yLabel}</text>}
+        {points.map((p, i) => (
+          <circle key={i} cx={x(p.x)} cy={y(p.y)} r="5" fill={p.color || color} fillOpacity="0.8" stroke="#fff" strokeWidth="1.5">
+            {p.label && <title>{p.label}</title>}
+          </circle>
+        ))}
+      </svg>
+    </figure>
+  )
+}

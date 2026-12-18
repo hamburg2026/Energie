@@ -1,0 +1,70 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import { parseScreenshot, mergeResults, parseGermanNumber, matchLabel, intervals, hints, toCSV } from '../src/boiler.js'
+
+// Texterkennung (Tesseract) zweier echter Screenshots der Seite „Gerätestatus“, 1186 × 2576 px
+const fx = JSON.parse(fs.readFileSync(new URL('./fixtures/geraetestatus-ocr.json', import.meta.url)))
+const words = (arr) => arr.map(([text, confidence, x0, y0, x1, y1]) => ({ text, confidence, bbox: { x0, y0, x1, y1 } }))
+const vals = (r) => Object.fromEntries(Object.entries(r.values).map(([k, e]) => [k, e.value]))
+
+test('Zahlen im deutschen Format', () => {
+  assert.equal(parseGermanNumber('27.012h'), 27012)
+  assert.equal(parseGermanNumber('59,6 °C'), 59.6)
+  assert.equal(parseGermanNumber('16421'), 16421)
+  assert.equal(parseGermanNumber('1.234.567'), 1234567)
+  assert.equal(parseGermanNumber('-3,5 °C'), -3.5)
+  assert.equal(parseGermanNumber('EIN'), null)
+})
+
+test('Bezeichnungen nur am Zeilenanfang, mit kleinen Lesefehlern', () => {
+  assert.equal(matchLabel('Brennerstatus')?.id, 'brenner')
+  assert.equal(matchLabel('Brennerstarts')?.id, 'brennerStarts')
+  assert.equal(matchLabel('Vorlauftemperatur')?.id, 'vorlauf')
+  assert.equal(matchLabel('Vorlauftemperalur')?.id, 'vorlauf')
+  assert.equal(matchLabel('Gibt die Warmwassertemperatur an'), null)
+  assert.equal(matchLabel('Aktueller Brennerstatus'), null)
+})
+
+test('Screenshot 1 (unterer Teil)', () => {
+  const r = parseScreenshot(words(fx.s1), 1186, 2576)
+  assert.equal(r.time, '11:15')
+  assert.deepEqual(vals(r), {
+    brennerStunden: 27012, brennerStarts: 16421, modulation: 37, vorlauf: 59.6,
+    heizkreispumpe: true, speicherladepumpe: false, zirkulation: true, warmwasser: 58.4,
+  })
+})
+
+test('Screenshot 2 (oberer Teil) und Zusammenführen', () => {
+  const r2 = parseScreenshot(words(fx.s2), 1186, 2576)
+  assert.equal(vals(r2).abgasTemp, 38.5)
+  assert.equal(vals(r2).kesselTemp, 59.6)
+  assert.equal(vals(r2).brenner, true)
+  assert.equal(vals(r2).internePumpe, true)
+  const m = mergeResults([parseScreenshot(words(fx.s1), 1186, 2576), r2])
+  assert.equal(Object.keys(m.values).length, 12)
+  assert.deepEqual(m.conflicts, [])
+  assert.equal(m.time, '11:15')
+})
+
+test('Zeiträume und Hinweise', () => {
+  const logs = [
+    { id: 'a', date: '2026-12-11', time: '11:00', values: { brennerStunden: 26900, brennerStarts: 16300, zirkulation: true } },
+    { id: 'b', date: '2026-12-18', time: '11:00', outside: 7, values: { brennerStunden: 27012, brennerStarts: 16421, abgasTemp: 38.5, vorlauf: 59.6, brenner: true, zirkulation: true } },
+    { id: 'c', date: '2026-12-04', time: '11:00', values: { zirkulation: true } },
+  ]
+  const iv = intervals(logs)
+  assert.equal(iv.length, 1)
+  assert.equal(iv[0].dH, 112)
+  assert.equal(iv[0].dS, 121)
+  assert.ok(Math.abs(iv[0].hoursPerDay - 16) < 1e-9)
+  const h = hints(logs).map((x) => x.text).join(' ')
+  assert.match(h, /56 Minuten Laufzeit pro Start/)
+  assert.match(h, /Brennwert-Effekt/)
+  assert.match(h, /eher hoch/)
+  assert.match(h, /Zirkulationspumpe/)
+  const csv = toCSV(logs)
+  assert.match(csv, /Vorlauftemperatur °C/)
+  assert.match(csv, /18\.12\.2026;11:00;7;;;;38,5;EIN;27012;16421;/)
+  assert.match(csv, /EIN/)
+})

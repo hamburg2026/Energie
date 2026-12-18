@@ -1,11 +1,12 @@
 import { useRef, useState } from 'react'
 
-const BACKUP_KEYS = ['meters', 'readings', 'tariffs', 'invoices', 'settings', 'climateCache']
+const BACKUP_KEYS = ['meters', 'readings', 'tariffs', 'invoices', 'boilerLogs', 'settings', 'climateCache']
 
 const BACKUP_SECTIONS = [
   { label: 'Zähler & Ablesungen', keys: ['meters', 'readings'] },
   { label: 'Tarife & Angebote',   keys: ['tariffs'] },
   { label: 'Rechnungen',          keys: ['invoices'] },
+  { label: 'Heizungsanlage',      keys: ['boilerLogs'] },
   { label: 'Einstellungen',       keys: ['settings'] },
   { label: 'Wetterdaten',         keys: ['climateCache'] },
 ]

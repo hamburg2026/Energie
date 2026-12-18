@@ -1,0 +1,201 @@
+// Heizungsanlage: Werte aus Screenshots der Heizungs-App („Gerätestatus“) erkennen und auswerten.
+// Die Texterkennung (Tesseract) liefert Wörter mit Position; hier wird daraus Bezeichnung → Wert.
+
+export const BOILER_FIELDS = [
+  { id: 'kesselTemp',        label: 'Kesseltemperatur',        type: 'temp',    unit: '°C', min: 5,   max: 95,  group: 'Wärmeerzeuger' },
+  { id: 'internePumpe',      label: 'Interne Pumpe',           type: 'onoff',                                  group: 'Wärmeerzeuger' },
+  { id: 'abgasTemp',         label: 'Abgastemperatur',         type: 'temp',    unit: '°C', min: 5,   max: 250, group: 'Wärmeerzeuger' },
+  { id: 'brenner',           label: 'Brennerstatus',           type: 'onoff',                                  group: 'Brenner' },
+  { id: 'brennerStunden',    label: 'Brennerbetriebsstunden',  type: 'counter', unit: 'h',  min: 0,   max: 500000, group: 'Brenner' },
+  { id: 'brennerStarts',     label: 'Brennerstarts',           type: 'counter', unit: '',   min: 0,   max: 5000000, group: 'Brenner' },
+  { id: 'modulation',        label: 'Modulation',              type: 'percent', unit: '%',  min: 0,   max: 100, group: 'Brenner' },
+  { id: 'aussenTemp',        label: 'Außentemperatur',         type: 'temp',    unit: '°C', min: -40, max: 50,  group: 'Heizung', optional: true },
+  { id: 'vorlauf',           label: 'Vorlauftemperatur',       type: 'temp',    unit: '°C', min: 5,   max: 95,  group: 'Heizung' },
+  { id: 'ruecklauf',         label: 'Rücklauftemperatur',      type: 'temp',    unit: '°C', min: 5,   max: 95,  group: 'Heizung', optional: true },
+  { id: 'heizkreispumpe',    label: 'Heizkreispumpe',          type: 'onoff',                                  group: 'Heizung' },
+  { id: 'speicherladepumpe', label: 'Speicherladepumpe',       type: 'onoff',                                  group: 'Warmwasser' },
+  { id: 'zirkulation',       label: 'Zirkulationspumpe',       type: 'onoff',                                  group: 'Warmwasser' },
+  { id: 'warmwasser',        label: 'Warmwassertemperatur',    type: 'temp',    unit: '°C', min: 5,   max: 95,  group: 'Warmwasser' },
+]
+export const FIELD = Object.fromEntries(BOILER_FIELDS.map((f) => [f.id, f]))
+
+export const norm = (s) => String(s).toLowerCase()
+  .replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
+  .replace(/[^a-z]/g, '')
+
+export function levenshtein(a, b) {
+  if (a === b) return 0
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i)
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i]
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
+    prev = cur
+  }
+  return prev[b.length]
+}
+
+// Welche Bezeichnung steht am Anfang dieser Zeile? (Beschreibungszeilen wie „Gibt die Warmwassertemperatur an“ zählen nicht.)
+export function matchLabel(lineText) {
+  const t = norm(lineText)
+  let best = null
+  for (const f of BOILER_FIELDS) {
+    const l = norm(f.label)
+    if (t.length < l.length - 2) continue
+    const d = levenshtein(t.slice(0, l.length), l)
+    const allowed = Math.floor(l.length / 8)
+    if (d <= allowed && (!best || d < best.d)) best = { field: f, d }
+  }
+  return best?.field || null
+}
+
+// Zahl im deutschen Format: „27.012h“ → 27012, „59,6 °C“ → 59.6, „16421“ → 16421
+export function parseGermanNumber(s) {
+  const m = String(s).replace(/[Oo](?=\d)|(?<=\d)[Oo]/g, '0').match(/-?\d{1,3}(?:\.\d{3})+(?:,\d+)?|-?\d+(?:,\d+)?/)
+  if (!m) return null
+  const n = Number(m[0].replace(/\./g, '').replace(',', '.'))
+  return Number.isFinite(n) ? n : null
+}
+
+export function parseValue(field, text) {
+  if (field.type === 'onoff') {
+    const t = norm(text)
+    if (/ein|an|on/.test(t) && !/aus|off/.test(t)) return true
+    if (/aus|off/.test(t)) return false
+    return null
+  }
+  const n = parseGermanNumber(text)
+  if (n == null) return null
+  return n
+}
+
+export const plausible = (field, v) => v == null || field.type === 'onoff' || (v >= field.min && v <= field.max)
+
+// Wörter (Tesseract: { text, confidence, bbox:{x0,y0,x1,y1} }) zu Zeilen gruppieren
+function toLines(words) {
+  const sorted = [...words].sort((a, b) => a.bbox.y0 - b.bbox.y0 || a.bbox.x0 - b.bbox.x0)
+  const lines = []
+  for (const w of sorted) {
+    const yc = (w.bbox.y0 + w.bbox.y1) / 2
+    const line = lines.find((l) => yc > l.y0 && yc < l.y1)
+    if (line) { line.words.push(w); line.y0 = Math.min(line.y0, w.bbox.y0); line.y1 = Math.max(line.y1, w.bbox.y1) }
+    else lines.push({ words: [w], y0: w.bbox.y0, y1: w.bbox.y1 })
+  }
+  for (const l of lines) {
+    l.words.sort((a, b) => a.bbox.x0 - b.bbox.x0)
+    l.text = l.words.map((w) => w.text).join(' ')
+    l.yc = (l.y0 + l.y1) / 2
+    l.conf = Math.min(...l.words.map((w) => w.confidence ?? 100))
+  }
+  return lines.sort((a, b) => a.y0 - b.y0)
+}
+
+// Erkennt die Werte eines Screenshots. width/height: Bildgröße in Pixeln.
+export function parseScreenshot(words, width, height) {
+  const top = height * 0.06 // Statusleiste (Uhrzeit, Akku) ausblenden
+  const clock = words.find((w) => w.bbox.y1 < top && /^\d{1,2}:\d{2}$/.test(w.text))
+  const body = words.filter((w) => w.bbox.y0 >= top && String(w.text).trim())
+  const left = toLines(body.filter((w) => w.bbox.x0 < width * 0.55))
+  const right = toLines(body.filter((w) => w.bbox.x0 >= width * 0.6))
+  const labels = left.map((l) => ({ ...l, field: matchLabel(l.text) })).filter((l) => l.field)
+  const values = {}
+  for (const r of right) {
+    // Wert gehört zur letzten Bezeichnung darüber (Wert steht mittig im Eintrag, Bezeichnung oben)
+    const lh = r.y1 - r.y0
+    const owner = labels.filter((l) => l.y0 <= r.yc + lh * 0.5).pop()
+    if (!owner || r.yc - owner.y0 > lh * 4.5) continue
+    const v = parseValue(owner.field, r.text)
+    if (v == null) continue
+    const conf = r.conf
+    const cur = values[owner.field.id]
+    if (!cur || conf > cur.conf) values[owner.field.id] = { value: v, raw: r.text, conf }
+  }
+  return { values, time: clock ? clock.text.padStart(5, '0') : null }
+}
+
+// Ergebnisse mehrerer Screenshots zusammenführen (bei Abweichung gewinnt die sicherere Erkennung)
+export function mergeResults(results) {
+  const values = {}, conflicts = []
+  let time = null
+  for (const r of results) {
+    if (r.time && (!time || r.time < time)) time = r.time
+    for (const [k, e] of Object.entries(r.values)) {
+      const cur = values[k]
+      if (cur && cur.value !== e.value) conflicts.push(k)
+      if (!cur || e.conf > cur.conf) values[k] = e
+    }
+  }
+  return { values, time, conflicts: [...new Set(conflicts)] }
+}
+
+// ── Auswertung ─────────────────────────────────────────────────────────
+export const logTs = (l) => new Date(`${l.date}T${l.time || '12:00'}:00`).getTime()
+export const sortLogs = (logs) => [...logs].sort((a, b) => logTs(a) - logTs(b))
+
+// Zeiträume zwischen zwei Einträgen mit Zählerständen
+export function intervals(logs) {
+  const withCounters = sortLogs(logs).filter((l) => l.values?.brennerStunden != null && l.values?.brennerStarts != null)
+  const out = []
+  for (let i = 1; i < withCounters.length; i++) {
+    const a = withCounters[i - 1], b = withCounters[i]
+    const days = (logTs(b) - logTs(a)) / 86400000
+    const dH = b.values.brennerStunden - a.values.brennerStunden
+    const dS = b.values.brennerStarts - a.values.brennerStarts
+    if (days < 0.5 || dH < 0 || dS < 0) continue
+    out.push({
+      from: a, to: b, days, dH, dS,
+      hoursPerDay: dH / days,
+      startsPerDay: dS / days,
+      runtimePerStart: dS > 0 ? dH / dS : null,
+      load: dH / (days * 24),
+    })
+  }
+  return out
+}
+
+export function summary(logs) {
+  const s = sortLogs(logs)
+  const last = s[s.length - 1]
+  const v = last?.values || {}
+  const ivs = intervals(logs)
+  const lastIv = ivs[ivs.length - 1]
+  const lifetimePerStart = v.brennerStunden != null && v.brennerStarts ? v.brennerStunden / v.brennerStarts : null
+  return { last, lastIv, ivs, lifetimePerStart }
+}
+
+// Hinweise aus dem letzten Stand und dem letzten Zeitraum
+export function hints(logs) {
+  const { last, lastIv, lifetimePerStart } = summary(logs)
+  if (!last) return []
+  const v = last.values || {}
+  const out = []
+  const perStart = lastIv?.runtimePerStart ?? lifetimePerStart
+  if (perStart != null) {
+    const min = Math.round(perStart * 60)
+    if (perStart < 0.25) out.push({ level: 'info', text: `Der Brenner läuft im Schnitt nur ${min} Minuten pro Start – er taktet stark. Häufige Ursachen: Heizkurve zu hoch, Mindestleistung zu groß für den Bedarf, Pumpe oder Ventile drosseln den Durchfluss.` })
+    else if (perStart < 0.5) out.push({ level: 'neutral', text: `Im Schnitt ${min} Minuten Laufzeit pro Start. Das ist in Ordnung, länger wäre besser für Verschleiß und Wirkungsgrad.` })
+    else out.push({ level: 'good', text: `Im Schnitt ${perStart >= 2 ? `${(perStart).toFixed(1).replace('.', ',')} Stunden` : `${min} Minuten`} Laufzeit pro Start – der Brenner taktet kaum.` })
+  }
+  if (v.abgasTemp != null && v.brenner !== false) {
+    if (v.abgasTemp <= 45) out.push({ level: 'good', text: `Abgastemperatur ${String(v.abgasTemp).replace('.', ',')} °C: Die Therme nutzt den Brennwert-Effekt (Rücklauf ungefähr ${Math.round(v.abgasTemp - 7)} °C).` })
+    else if (v.abgasTemp <= 55) out.push({ level: 'neutral', text: `Abgastemperatur ${String(v.abgasTemp).replace('.', ',')} °C: Brennwertnutzung nur teilweise. Ein niedrigerer Vorlauf oder mehr Durchfluss senkt den Rücklauf.` })
+    else out.push({ level: 'info', text: `Abgastemperatur ${String(v.abgasTemp).replace('.', ',')} °C: Die Therme kondensiert kaum. Heizkurve senken und Thermostatventile weiter öffnen.` })
+  }
+  if (v.vorlauf != null && last.outside != null) {
+    const t = last.outside
+    // grobe Richtwerte für Heizkörper bei unsaniertem bis teilsaniertem Altbau
+    const target = Math.min(70, 20 + (t < 20 ? (20 - t) * 2.2 : 0))
+    if (v.vorlauf > target + 8) out.push({ level: 'info', text: `Vorlauf ${String(v.vorlauf).replace('.', ',')} °C bei ${String(t).replace('.', ',')} °C draußen ist eher hoch (Richtwert für Heizkörper ca. ${Math.round(target)}–${Math.round(target + 5)} °C). Heizkurve schrittweise senken und beobachten.` })
+  }
+  if (v.warmwasser != null && v.warmwasser < 50) out.push({ level: 'info', text: `Warmwasser nur ${String(v.warmwasser).replace('.', ',')} °C. Unter 50 °C steigt das Legionellen-Risiko; 55–60 °C sind üblich.` })
+  const zirkOn = sortLogs(logs).filter((l) => l.values?.zirkulation != null)
+  if (zirkOn.length >= 3 && zirkOn.every((l) => l.values.zirkulation)) out.push({ level: 'neutral', text: 'Die Zirkulationspumpe war bei jedem Eintrag an. Ein Zeitprogramm (z. B. morgens und abends) spart Gas und Strom.' })
+  return out
+}
+
+// CSV für Tabellenkalkulation (Semikolon, deutsches Dezimalkomma)
+export function toCSV(logs) {
+  const cols = ['Datum', 'Uhrzeit', 'Außentemperatur (Wetter) °C', 'Außen 24h-Mittel °C', ...BOILER_FIELDS.map((f) => (f.unit ? `${f.label} ${f.unit}` : f.label)), 'Notiz']
+  const cell = (v) => (v == null ? '' : typeof v === 'boolean' ? (v ? 'EIN' : 'AUS') : typeof v === 'number' ? String(v).replace('.', ',') : /[;"\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v))
+  const rows = sortLogs(logs).map((l) => [`${l.date.slice(8, 10)}.${l.date.slice(5, 7)}.${l.date.slice(0, 4)}`, l.time || '', l.outside, l.outside24, ...BOILER_FIELDS.map((f) => l.values?.[f.id]), l.note || ''].map(cell).join(';'))
+  return '\ufeff' + [cols.join(';'), ...rows].join('\r\n')
+}

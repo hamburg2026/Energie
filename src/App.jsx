@@ -13,6 +13,7 @@ import DataBackup from './components/DataBackup'
 import WeatherHistory from './components/WeatherHistory'
 import Report from './components/Report'
 import Sync from './components/Sync'
+import Boiler from './components/Boiler'
 
 class ErrorBoundary extends Component {
   constructor(props) { super(props); this.state = { error: null } }
@@ -68,6 +69,7 @@ const NAV_GROUPS = [
       { id: 'tariffCheck', label: 'Tarifcheck',          icon: '✅', component: TariffCheck },
       { id: 'prices',      label: 'Preisentwicklung',    icon: '📈', component: PriceHistory },
       { id: 'weather',     label: 'Wetterhistorie',      icon: '☀️', component: WeatherHistory },
+      { id: 'boiler',      label: 'Heizungsanlage',      icon: '🔥', component: Boiler },
       { id: 'report',      label: 'Präsentation',        icon: '📽️', component: Report },
     ],
   },
