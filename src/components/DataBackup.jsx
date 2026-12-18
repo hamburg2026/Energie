@@ -334,7 +334,7 @@ export default function DataBackup() {
         <button
           onClick={() => {
             if (window.confirm('Alle lokalen Daten unwiderruflich löschen? Vorher bitte sichern!')) {
-              ;[...BACKUP_KEYS, 'tombstones', 'localModifiedAt', 'syncMeta', 'syncPassword', 'dailyWeather', 'reportOptions'].forEach(k => localStorage.removeItem(k))
+              ;[...BACKUP_KEYS, 'tombstones', 'localModifiedAt', 'syncMeta', 'syncPassword', 'dailyWeather', 'reportOptions', 'viessmannToken', 'viessmannDevice', 'viessmannPkce'].forEach(k => localStorage.removeItem(k))
               window.location.reload()
             }
           }}

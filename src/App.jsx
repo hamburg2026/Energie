@@ -1,4 +1,4 @@
-import { useState, Component } from 'react'
+import { useState, useEffect, Component } from 'react'
 import { THEMES, applyTheme, loadTheme } from './theme'
 import { DataProvider } from './DataContext'
 import Dashboard from './components/Dashboard'
@@ -192,7 +192,8 @@ function PinScreen({ onUnlocked }) {
 
 export default function App() {
   const [unlocked, setUnlocked]   = useState(() => sessionStorage.getItem('pin_ok') === '1')
-  const [currentView, setCurrentView] = useState(() => { const v = sessionStorage.getItem('startView'); sessionStorage.removeItem('startView'); return v || 'dashboard' })
+  const [currentView, setCurrentView] = useState(() => sessionStorage.getItem('startView') || 'dashboard')
+  useEffect(() => { sessionStorage.removeItem('startView') }, [])
   const [theme, setTheme] = useState(() => loadTheme())
   const current = ALL_ITEMS.find(item => item.id === currentView) || ALL_ITEMS[0]
   const CurrentComponent = current.component
