@@ -569,3 +569,12 @@ tr.row-current td { background: var(--color-bg); }
 .mini-table { margin-top: 0.75rem; font-size: 0.85rem; }
 .mini-table td { padding: 0.35rem 0.5rem; }
 button.small { font-size: 0.82rem; }
+
+/* Heizungsanlage: Anlagenschema */
+@keyframes pump-spin { to { transform: rotate(360deg); } }
+.pump-spin { animation: pump-spin 1.6s linear infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes flame { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(0.92, 1.08); } }
+.flame { animation: flame 0.9s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 100%; }
+@keyframes flow { to { stroke-dashoffset: -24; } }
+.flow-on { stroke-dasharray: 14 10; animation: flow 1.2s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .pump-spin, .flame, .flow-on { animation: none; } }

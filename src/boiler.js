@@ -226,3 +226,81 @@ export function toCSV(logs) {
   const rows = sortLogs(logs).map((l) => [`${l.date.slice(8, 10)}.${l.date.slice(5, 7)}.${l.date.slice(0, 4)}`, l.time || '', l.outside, l.outside24, ...BOILER_FIELDS.map((f) => l.values?.[f.id]), l.note || ''].map(cell).join(';'))
   return '\ufeff' + [cols.join(';'), ...rows].join('\r\n')
 }
+
+// ── Heizkennlinie (Viessmann-Formel, wie in PyViCare) ─────────────────
+// Vorlauf-Soll = Raum-Soll + Niveau − Neigung · Δ · (1,4347 + 0,021·Δ + 247,9·10⁻⁶·Δ²), Δ = außen − Raum-Soll
+export function heatCurve(outside, { slope, shift = 0, inside = 20 }) {
+  const d = outside - inside
+  return inside + shift - slope * d * (1.4347 + 0.021 * d + 247.9e-6 * d * d)
+}
+export const curveOf = (v) => (v?.kurveNeigung != null && v?.raumSoll != null ? { slope: v.kurveNeigung, shift: v.kurveNiveau ?? 0, inside: v.raumSoll } : null)
+
+// Gemessener Vorlauf gegenüber berechneter Kennlinie (nur bei laufendem Brenner und bekannten Einstellungen)
+export function curveDeviations(logs) {
+  let cur = null
+  const out = []
+  for (const l of sortLogs(logs)) {
+    cur = curveOf(l.values) || cur
+    const t = l.values?.aussenTemp ?? l.outside
+    if (!cur || t == null || l.values?.vorlauf == null || l.values?.brenner === false || l.values?.speicherladepumpe === true) continue
+    out.push({ log: l, t, measured: l.values.vorlauf, target: heatCurve(t, cur), diff: l.values.vorlauf - heatCurve(t, cur) })
+  }
+  return out
+}
+
+// Mittlere Außentemperatur eines Zeitraums aus Tageswerten { 'YYYY-MM': { days: [{ d, t }] } }
+export function meanTempBetween(daily, from, to) {
+  const ts = []
+  for (const m of Object.values(daily?.months || {})) for (const x of m.days || []) if (x.d >= from && x.d < to && x.t != null) ts.push(x.t)
+  return ts.length ? ts.reduce((a, b) => a + b, 0) / ts.length : null
+}
+
+// Lineare Regression y = a + b·x
+export function linReg(pts) {
+  const n = pts.length
+  if (n < 2) return null
+  const mx = pts.reduce((s, p) => s + p.x, 0) / n, my = pts.reduce((s, p) => s + p.y, 0) / n
+  const sxx = pts.reduce((s, p) => s + (p.x - mx) ** 2, 0)
+  if (sxx < 1e-9) return null
+  const b = pts.reduce((s, p) => s + (p.x - mx) * (p.y - my), 0) / sxx
+  const a = my - b * mx
+  const ssr = pts.reduce((s, p) => s + (p.y - (a + b * p.x)) ** 2, 0), sst = pts.reduce((s, p) => s + (p.y - my) ** 2, 0)
+  return { a, b, r2: sst > 0 ? 1 - ssr / sst : null }
+}
+
+// Energiesignatur: Brennerstunden pro Tag über mittlerer Außentemperatur des Zeitraums
+export function signature(ivs, daily) {
+  const pts = ivs.filter((iv) => iv.days >= 0.9).map((iv) => {
+    const t = meanTempBetween(daily, iv.from.date, iv.to.date) ?? [iv.from.outside24, iv.to.outside24, iv.from.outside, iv.to.outside].find((v) => v != null)
+    return t == null ? null : { x: t, y: iv.hoursPerDay, iv }
+  }).filter(Boolean)
+  const reg = pts.length >= 3 ? linReg(pts) : null
+  const limit = reg && reg.b < 0 ? -reg.a / reg.b : null
+  return { pts, reg, limit }
+}
+
+// Gaszähler zum Zeitpunkt linear zwischen zwei Ablesungen interpolieren; null außerhalb
+export function meterAt(rs, ts) {
+  const pts = rs.map((r) => ({ t: new Date(`${r.date}T12:00:00`).getTime(), v: r.value }))
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i]
+    if (ts >= a.t && ts <= b.t) return a.v + (b.t > a.t ? (ts - a.t) / (b.t - a.t) : 0) * (b.v - a.v)
+  }
+  return null
+}
+
+// Mittlere Brennerleistung = Gasverbrauch (kWh) / Brennerstunden, für Zeiträume innerhalb der Gas-Ablesungen
+export function burnerPower(ivs, meter, rs, factorAt) {
+  if (!meter || rs.length < 2) return null
+  let kwh = 0, hours = 0
+  const items = []
+  for (const iv of ivs) {
+    const a = meterAt(rs, logTs(iv.from)), b = meterAt(rs, logTs(iv.to))
+    if (a == null || b == null || iv.dH < 3) continue
+    const e = (b - a) * factorAt(meter, iv.from.date)
+    if (e <= 0) continue
+    items.push({ iv, kwh: e, kw: e / iv.dH })
+    kwh += e; hours += iv.dH
+  }
+  return items.length ? { items, kwh, hours, kw: kwh / hours } : null
+}

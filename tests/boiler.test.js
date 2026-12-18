@@ -68,3 +68,36 @@ test('Zeiträume und Hinweise', () => {
   assert.match(csv, /18\.12\.2026;11:00;7;;;;38,5;EIN;27012;16421;/)
   assert.match(csv, /EIN/)
 })
+
+test('Heizkennlinie nach Viessmann-Formel', async () => {
+  const { heatCurve } = await import('../src/boiler.js')
+  assert.equal(heatCurve(20, { slope: 1.4, shift: 0, inside: 20 }), 20)
+  assert.ok(Math.abs(heatCurve(0, { slope: 1.6, shift: 0, inside: 23 }) - 62.8) < 0.1)
+  assert.ok(heatCurve(-10, { slope: 1.4, shift: 0, inside: 22 }) < heatCurve(-10, { slope: 1.6, shift: 0, inside: 23 }))
+  assert.equal(heatCurve(0, { slope: 1.4, shift: 5, inside: 20 }) - heatCurve(0, { slope: 1.4, shift: 0, inside: 20 }), 5)
+})
+
+test('Energiesignatur und Brennerleistung', async () => {
+  const { signature, burnerPower, intervals } = await import('../src/boiler.js')
+  const { factorAt } = await import('../src/calc.js')
+  // Brennerstunden pro Tag = 12 − 0,8·T
+  const temps = [0, 4, 8, 12]
+  let h = 1000
+  const logs = [{ id: 's', date: '2026-11-01', time: '12:00', values: { brennerStunden: h, brennerStarts: 0 } }]
+  const days = []
+  temps.forEach((t, i) => {
+    const from = `2026-11-${String(1 + i * 7).padStart(2, '0')}`
+    for (let d = 0; d < 7; d++) days.push({ d: `2026-11-${String(1 + i * 7 + d).padStart(2, '0')}`, t })
+    h += 7 * (12 - 0.8 * t)
+    logs.push({ id: `l${i}`, date: `2026-11-${String(8 + i * 7).padStart(2, '0')}`, time: '12:00', values: { brennerStunden: h, brennerStarts: 100 * (i + 1) } })
+  })
+  const sig = signature(intervals(logs), { months: { '2026-11': { days } } })
+  assert.equal(sig.pts.length, 4)
+  assert.ok(Math.abs(sig.reg.b + 0.8) < 1e-9)
+  assert.ok(Math.abs(sig.limit - 15) < 1e-9)
+  const meter = { id: 'g', medium: 'gas', unit: 'kWh', factors: [] }
+  const rs = [{ date: '2026-10-31', value: 0 }, { date: '2026-12-31', value: 61 * 200 }]
+  const p = burnerPower(intervals(logs), meter, rs, factorAt)
+  assert.ok(p.kw > 0)
+  assert.equal(p.items.length, 4)
+})
