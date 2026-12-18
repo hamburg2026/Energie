@@ -4,9 +4,9 @@ import { uid } from '../store'
 import { todayISO, fmtDate } from '../calc'
 import { fmtDec, fmtInt } from '../fmt'
 import { fetchOutsideAt } from '../weather'
-import { BOILER_FIELDS, FIELD, parseScreenshot, mergeResults, plausible, parseGermanNumber, sortLogs, summary, hints, toCSV } from '../boiler'
+import { BOILER_FIELDS, FIELD, parseScreenshot, mergeResults, plausible, parseGermanNumber, sortLogs, summary, hints, toCSV, SETTING_FIELDS, settingChanges } from '../boiler'
 import { Field, Empty, RecCard, Stat } from './ui'
-import { fetchSnapshot, startLogin, finishLogin, hasPendingLogin, tokenStatus, logout, redirectUri, MAPPED_KEYS } from '../viessmann'
+import { fetchSnapshot, startLogin, finishLogin, hasPendingLogin, tokenStatus, logout, redirectUri, MAPPED_KEYS, withDerived } from '../viessmann'
 import { LineChart, BarChart, ScatterChart } from './Charts'
 
 const pad = (n) => String(n).padStart(2, '0')
@@ -18,6 +18,7 @@ function fmtValue(f, v) {
   if (v == null) return '–'
   if (f.type === 'onoff') return v ? 'EIN' : 'AUS'
   if (f.type === 'counter') return `${fmtInt(v)}${f.unit ? ` ${f.unit}` : ''}`
+  if (f.type === 'setting') return `${fmtDec(v, Number.isInteger(v) ? 0 : f.digits ?? 1)}${f.unit ? ` ${f.unit}` : ''}`
   return `${fmtDec(v, f.type === 'percent' ? 0 : 1)} ${f.unit}`
 }
 const toInput = (f, v) => (v == null ? '' : f.type === 'onoff' ? (v ? '1' : '0') : f.type === 'counter' ? String(v) : String(v).replace('.', ','))
@@ -250,9 +251,11 @@ export default function Boiler() {
   const [draft, setDraft] = useState(null)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
-  const logs = sortLogs(boilerLogs)
-  const { last, lastIv, ivs, lifetimePerStart } = summary(boilerLogs)
-  const tips = hints(boilerLogs)
+  const derived = boilerLogs.map(withDerived)
+  const logs = sortLogs(derived)
+  const { last, lastIv, ivs, lifetimePerStart } = summary(derived)
+  const tips = hints(derived)
+  const changes = settingChanges(derived)
 
   async function handleFiles(files) {
     if (!files?.length) return
@@ -312,7 +315,7 @@ export default function Boiler() {
   const lastRaw = [...logs].reverse().find((l) => l.raw)
 
   function exportCSV() {
-    const blob = new Blob([toCSV(boilerLogs)], { type: 'text/csv;charset=utf-8' })
+    const blob = new Blob([toCSV(derived)], { type: 'text/csv;charset=utf-8' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url; a.download = `heizung-${todayISO()}.csv`; a.click()
@@ -325,11 +328,11 @@ export default function Boiler() {
     { name: 'Vorlauf', color: '#dc2626', values: logs.map((l) => l.values?.vorlauf ?? null) },
     { name: 'Abgas', color: '#7c3aed', values: logs.map((l) => l.values?.abgasTemp ?? null) },
     { name: 'Warmwasser', color: '#ea580c', values: logs.map((l) => l.values?.warmwasser ?? null) },
-    { name: 'Außen', color: '#2563eb', values: logs.map((l) => l.outside ?? l.values?.aussenTemp ?? null) },
+    { name: 'Außen', color: '#2563eb', values: logs.map((l) => l.values?.aussenTemp ?? l.outside ?? null) },
   ].filter((s) => s.values.some((v) => v != null))
   const ivLabels = ivs.map((iv) => `${iv.to.date.slice(8, 10)}.${iv.to.date.slice(5, 7)}.`)
-  const scatter = logs.filter((l) => l.values?.vorlauf != null && (l.outside ?? l.values?.aussenTemp) != null && l.values?.brenner !== false)
-    .map((l) => { const t = l.outside ?? l.values.aussenTemp; return { x: t, y: l.values.vorlauf, label: `${fmtDate(l.date)} ${l.time || ''}: ${fmtDec(t, 1)} °C außen → ${fmtDec(l.values.vorlauf, 1)} °C Vorlauf` } })
+  const scatter = logs.filter((l) => l.values?.vorlauf != null && (l.values?.aussenTemp ?? l.outside) != null && l.values?.brenner !== false)
+    .map((l) => { const t = l.values.aussenTemp ?? l.outside; return { x: t, y: l.values.vorlauf, label: `${fmtDate(l.date)} ${l.time || ''}: ${fmtDec(t, 1)} °C außen → ${fmtDec(l.values.vorlauf, 1)} °C Vorlauf` } })
 
   return (
     <>
@@ -361,12 +364,27 @@ export default function Boiler() {
               sub={lastIv ? `seit ${fmtDate(lastIv.from.date)}${lifetimePerStart != null ? ` · gesamt ${fmtInt(lifetimePerStart * 60)} min` : ''}` : 'gesamt seit Einbau'} />
             <Stat label="Brennerlaufzeit pro Tag" value={lastIv ? `${fmtDec(lastIv.hoursPerDay, 1)} h` : '–'} sub={lastIv ? `${fmtDec(lastIv.load * 100, 0)} % der Zeit · ${fmtDec(lastIv.startsPerDay, 1)} Starts pro Tag` : 'ab zwei Einträgen'} />
             <Stat label="Abgastemperatur" value={fmtValue(FIELD.abgasTemp, last.values?.abgasTemp)} sub={`Stand ${fmtDate(last.date)} ${last.time || ''}`} />
-            <Stat label="Vorlauf / Außen" value={`${fmtValue(FIELD.vorlauf, last.values?.vorlauf)}`} sub={last.outside != null ? `bei ${fmtDec(last.outside, 1)} °C draußen${last.outside24 != null ? ` (24 h: ${fmtDec(last.outside24, 1)} °C)` : ''}` : 'Außentemperatur unbekannt'} />
+            <Stat label="Vorlauf / Außen" value={`${fmtValue(FIELD.vorlauf, last.values?.vorlauf)}`} sub={(last.values?.aussenTemp ?? last.outside) != null ? `bei ${fmtDec(last.values?.aussenTemp ?? last.outside, 1)} °C draußen${last.values?.aussenTemp != null ? ' (Fühler)' : ''}${last.outside24 != null ? ` · 24 h Wetter: ${fmtDec(last.outside24, 1)} °C` : ''}` : 'Außentemperatur unbekannt'} />
           </div>
           {tips.length > 0 && (
             <div style={{ display: 'grid', gap: '0.5rem', marginTop: '1rem' }}>
               {tips.map((t, i) => <RecCard key={i} level={t.level}>{t.text}</RecCard>)}
             </div>
+          )}
+          {SETTING_FIELDS.some((f) => last.values?.[f.id] != null) && (
+            <>
+              <h3 className="subhead">Einstellungen der Anlage</h3>
+              <div className="mini-stats">
+                {SETTING_FIELDS.filter((f) => last.values?.[f.id] != null).map((f) => (
+                  <div key={f.id}><div className="stat-label">{f.label}</div><div className="mini-value">{fmtValue(f, last.values[f.id])}</div></div>
+                ))}
+              </div>
+              {changes.length > 0 ? (
+                <ul className="small" style={{ margin: '0.75rem 0 0', paddingLeft: '1.2rem' }}>
+                  {[...changes].reverse().map((c, i) => <li key={i}>{fmtDate(c.date)}: {c.field.label} {fmtValue(c.field, c.from)} → {fmtValue(c.field, c.to)}</li>)}
+                </ul>
+              ) : <p className="muted small">Änderungen an diesen Einstellungen werden hier mit Datum aufgelistet, sobald ein Abruf einen neuen Wert liefert.</p>}
+            </>
           )}
           {logs.length >= 2 && tempSeries.length > 0 && <LineChart title="Temperaturen (°C)" labels={labels} series={tempSeries} format={(v) => fmtDec(v, 0)} />}
           {ivs.length > 0 && <BarChart title="Brennerlaufzeit pro Tag (h)" labels={ivLabels} series={[{ name: 'h pro Tag', color: '#dc2626', values: ivs.map((iv) => Math.round(iv.hoursPerDay * 10) / 10) }]} format={(v) => fmtDec(v, 1)} />}

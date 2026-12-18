@@ -16,7 +16,15 @@ export const BOILER_FIELDS = [
   { id: 'speicherladepumpe', label: 'Speicherladepumpe',       type: 'onoff',                                  group: 'Warmwasser' },
   { id: 'zirkulation',       label: 'Zirkulationspumpe',       type: 'onoff',                                  group: 'Warmwasser' },
   { id: 'warmwasser',        label: 'Warmwassertemperatur',    type: 'temp',    unit: '°C', min: 5,   max: 95,  group: 'Warmwasser' },
+  // Einstellungen (kommen über den Viessmann-Abruf)
+  { id: 'kurveNeigung',      label: 'Heizkurve Neigung',       type: 'setting', unit: '',   min: 0.2, max: 3.5, group: 'Einstellungen', optional: true, digits: 1 },
+  { id: 'kurveNiveau',       label: 'Heizkurve Niveau',        type: 'setting', unit: 'K',  min: -15, max: 40,  group: 'Einstellungen', optional: true, digits: 0 },
+  { id: 'raumSoll',          label: 'Raum-Soll normal',        type: 'setting', unit: '°C', min: 3,   max: 37,  group: 'Einstellungen', optional: true, digits: 0 },
+  { id: 'raumSollReduziert', label: 'Raum-Soll reduziert',     type: 'setting', unit: '°C', min: 3,   max: 37,  group: 'Einstellungen', optional: true, digits: 0 },
+  { id: 'wwSoll',            label: 'Warmwasser-Soll',         type: 'setting', unit: '°C', min: 10,  max: 95,  group: 'Einstellungen', optional: true, digits: 0 },
+  { id: 'kesselSoll',        label: 'Kessel-Soll',             type: 'setting', unit: '°C', min: 5,   max: 95,  group: 'Einstellungen', optional: true, digits: 1 },
 ]
+export const SETTING_FIELDS = BOILER_FIELDS.filter((f) => f.type === 'setting')
 export const FIELD = Object.fromEntries(BOILER_FIELDS.map((f) => [f.id, f]))
 
 export const norm = (s) => String(s).toLowerCase()
@@ -180,15 +188,34 @@ export function hints(logs) {
     else if (v.abgasTemp <= 55) out.push({ level: 'neutral', text: `Abgastemperatur ${String(v.abgasTemp).replace('.', ',')} °C: Brennwertnutzung nur teilweise. Ein niedrigerer Vorlauf oder mehr Durchfluss senkt den Rücklauf.` })
     else out.push({ level: 'info', text: `Abgastemperatur ${String(v.abgasTemp).replace('.', ',')} °C: Die Therme kondensiert kaum. Heizkurve senken und Thermostatventile weiter öffnen.` })
   }
-  if (v.vorlauf != null && last.outside != null) {
-    const t = last.outside
+  const tOut = v.aussenTemp ?? last.outside
+  if (v.vorlauf != null && tOut != null) {
+    const t = tOut
     // grobe Richtwerte für Heizkörper bei unsaniertem bis teilsaniertem Altbau
     const target = Math.min(70, 20 + (t < 20 ? (20 - t) * 2.2 : 0))
     if (v.vorlauf > target + 8) out.push({ level: 'info', text: `Vorlauf ${String(v.vorlauf).replace('.', ',')} °C bei ${String(t).replace('.', ',')} °C draußen ist eher hoch (Richtwert für Heizkörper ca. ${Math.round(target)}–${Math.round(target + 5)} °C). Heizkurve schrittweise senken und beobachten.` })
   }
+  if (v.raumSoll != null && v.raumSoll >= 22.5) out.push({ level: 'info', text: `Raum-Soll „normal“ steht auf ${String(v.raumSoll).replace('.', ',')} °C. Die Heizkurve hebt den Vorlauf mit jedem Grad Soll mit an; jedes Grad weniger Raumtemperatur spart grob 6 % Heizenergie. Wenn es im Haus nicht zu kühl wird, schrittweise auf 21–22 °C senken.` })
+  if (v.raumSoll != null && v.raumSollReduziert != null && v.raumSoll - v.raumSollReduziert <= 2) out.push({ level: 'neutral', text: `Reduziert (${String(v.raumSollReduziert).replace('.', ',')} °C) liegt kaum unter normal (${String(v.raumSoll).replace('.', ',')} °C) – nachts wird fast wie tagsüber geheizt. Üblich sind 3–5 °C Absenkung, im ungedämmten Altbau eher 3 °C, damit morgens nicht zu lange nachgeheizt werden muss.` })
+  if (v.kurveNeigung != null && v.kurveNeigung > 1.4) out.push({ level: 'neutral', text: `Heizkurven-Neigung ${String(v.kurveNeigung).replace('.', ',')} ist für Heizkörper eher steil (üblich ca. 1,0–1,4). In kleinen Schritten (0,1) senken und ein paar Tage beobachten, ob alle Räume warm werden.` })
   if (v.warmwasser != null && v.warmwasser < 50) out.push({ level: 'info', text: `Warmwasser nur ${String(v.warmwasser).replace('.', ',')} °C. Unter 50 °C steigt das Legionellen-Risiko; 55–60 °C sind üblich.` })
   const zirkOn = sortLogs(logs).filter((l) => l.values?.zirkulation != null)
   if (zirkOn.length >= 3 && zirkOn.every((l) => l.values.zirkulation)) out.push({ level: 'neutral', text: 'Die Zirkulationspumpe war bei jedem Eintrag an. Ein Zeitprogramm (z. B. morgens und abends) spart Gas und Strom.' })
+  return out
+}
+
+// Änderungen der Einstellungen zwischen aufeinanderfolgenden Einträgen
+export function settingChanges(logs) {
+  const out = []
+  const prev = {}
+  for (const l of sortLogs(logs)) {
+    for (const f of SETTING_FIELDS) {
+      const v = l.values?.[f.id]
+      if (v == null) continue
+      if (prev[f.id] != null && prev[f.id] !== v) out.push({ date: l.date, time: l.time, field: f, from: prev[f.id], to: v })
+      prev[f.id] = v
+    }
+  }
   return out
 }
 
