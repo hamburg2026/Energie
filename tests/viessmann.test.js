@@ -36,3 +36,22 @@ test('Bekannte Werte landen in den Feldern der Heizungsanlage', () => {
     aussenTemp: 6.8, vorlauf: 59.6, heizkreispumpe: true, speicherladepumpe: false, zirkulation: true, warmwasser: 58.4,
   })
 })
+
+test('Einstellungen werden auch rückwirkend aus Rohdaten gelesen', async () => {
+  const { withDerived } = await import('../src/viessmann.js')
+  const { settingChanges, hints } = await import('../src/boiler.js')
+  const raw = (slope, normal) => ({ 'heating.circuits.0.heating.curve.slope': slope, 'heating.circuits.0.heating.curve.shift': 0, 'heating.circuits.0.operating.programs.normal.temperature': normal, 'heating.circuits.0.operating.programs.reduced.temperature': 21, 'heating.dhw.temperature.main.value': 55, 'heating.sensors.temperature.outside.value': 8.1, 'heating.circuits.0.sensors.temperature.supply.value': 65.6 })
+  const logs = [
+    { id: 'a', date: '2026-12-18', time: '12:54', values: { vorlauf: 65.6 }, raw: raw(1.6, 23) },
+    { id: 'b', date: '2026-12-25', time: '10:00', values: {}, raw: raw(1.4, 22) },
+  ].map(withDerived)
+  assert.equal(logs[0].values.kurveNeigung, 1.6)
+  assert.equal(logs[0].values.raumSoll, 23)
+  assert.equal(logs[0].values.wwSoll, 55)
+  const ch = settingChanges(logs).map((c) => `${c.field.id}:${c.from}->${c.to}`)
+  assert.deepEqual(ch, ['kurveNeigung:1.6->1.4', 'raumSoll:23->22'])
+  const h = hints([logs[0]]).map((x) => x.text).join(' ')
+  assert.match(h, /Raum-Soll „normal“ steht auf 23 °C/)
+  assert.match(h, /kaum unter normal/)
+  assert.match(h, /Neigung 1,6/)
+})

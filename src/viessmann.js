@@ -30,7 +30,16 @@ export const FEATURE_MAP = {
   speicherladepumpe: ['heating.dhw.pumps.primary.status'],
   zirkulation:       ['heating.dhw.pumps.circulation.status'],
   warmwasser:        ['heating.dhw.sensors.temperature.dhwCylinder.value', 'heating.dhw.sensors.temperature.hotWaterStorage.value'],
+  kurveNeigung:      ['heating.circuits.0.heating.curve.slope'],
+  kurveNiveau:       ['heating.circuits.0.heating.curve.shift'],
+  raumSoll:          ['heating.circuits.0.operating.programs.normal.temperature'],
+  raumSollReduziert: ['heating.circuits.0.operating.programs.reduced.temperature'],
+  wwSoll:            ['heating.dhw.temperature.main.value'],
+  kesselSoll:        ['heating.boiler.temperature.value'],
 }
+
+// Werte aus gespeicherten Rohdaten ergänzen (auch rückwirkend); manuell geänderte Werte bleiben.
+export const withDerived = (log) => (log.raw ? { ...log, values: { ...mapValues(log.raw), ...log.values } } : log)
 export const MAPPED_KEYS = new Set(Object.values(FEATURE_MAP).flat())
 
 // Features-Antwort → flache Liste { "heating.burners.0.statistics.hours": 27012, … }
