@@ -2,8 +2,8 @@
 // Jeder Datensatz trägt `updatedAt`; Löschungen werden als Löschvermerk (`tombstones`) gemerkt,
 // damit beim Zusammenführen nichts Gelöschtes zurückkommt und nichts Neues verloren geht.
 
-export const COLLECTIONS = ['meters', 'readings', 'tariffs', 'invoices']
-export const COLLECTION_LABELS = { meters: 'Zähler', readings: 'Ablesungen', tariffs: 'Tarife/Angebote', invoices: 'Rechnungen' }
+export const COLLECTIONS = ['meters', 'readings', 'tariffs', 'invoices', 'boilerLogs']
+export const COLLECTION_LABELS = { meters: 'Zähler', readings: 'Ablesungen', tariffs: 'Tarife/Angebote', invoices: 'Rechnungen', boilerLogs: 'Heizungswerte' }
 
 const strip = (r) => { const { updatedAt, ...rest } = r; return JSON.stringify(rest) }
 

@@ -135,3 +135,21 @@ export async function fetchCurrent(settings) {
   try { sessionStorage.setItem(key, JSON.stringify({ at: Date.now(), data })) } catch { /* ignorieren */ }
   return data
 }
+
+// Außentemperatur zu einem Zeitpunkt (Stundenwert) und Mittel der 24 Stunden davor.
+export async function fetchOutsideAt(settings, date, time = '12:00') {
+  const end = new Date(`${date}T${time}:00`)
+  const start = new Date(end.getTime() - 24 * 3600 * 1000)
+  const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}T${String(d.getHours()).padStart(2, '0')}:00`
+  const url = `https://api.brightsky.dev/weather?lat=${settings.lat}&lon=${settings.lon}&date=${iso(start)}&last_date=${iso(end)}&tz=Europe/Berlin`
+  const res = await fetch(url)
+  if (!res.ok) throw new Error(`Bright Sky antwortet mit ${res.status}`)
+  const j = await res.json()
+  const ws = (j.weather || []).filter((w) => w.temperature != null)
+  if (!ws.length) return { t: null, t24: null }
+  const target = end.getTime()
+  const near = ws.reduce((b, w) => (Math.abs(new Date(w.timestamp) - target) < Math.abs(new Date(b.timestamp) - target) ? w : b))
+  const r1 = (v) => Math.round(v * 10) / 10
+  const t = Math.abs(new Date(near.timestamp) - target) <= 90 * 60 * 1000 ? r1(near.temperature) : null
+  return { t, t24: ws.length >= 12 ? r1(ws.reduce((s, w) => s + w.temperature, 0) / ws.length) : null }
+}

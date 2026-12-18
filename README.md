@@ -11,6 +11,7 @@ Web-App für Gas, Strom und Wasser: Zählerstände erfassen, Verbrauch witterung
 - **Tarifcheck** – Kosten deines Tarifs (inkl. angekündigter Preiserhöhungen) gegen erfasste Angebote, mit Wechselschwelle
 - **Preisentwicklung** – Arbeits- und Grundpreis über die Zeit, tatsächlich gezahlte Preise laut Rechnungen
 - **Wetterhistorie** – Jahre vergleichen (Kurven übereinander oder Balken nebeneinander, monatlich, aufsummiert oder als Tageswerte), Zeitraum von–bis auswerten mit Mittelwerten und Trend, frei zoombarer Zeitverlauf bis auf Tageswerte (Temperatur, Niederschlag, Sonne), Temperaturverlauf, Tiefst-/Höchstwerte, Niederschlag, Sonnenstunden, Frost- und Sommertage, Gradtage je Jahr und Monat im Vergleich zum Mittel
+- **Heizungsanlage** – Screenshots der Seite „Gerätestatus“ aus der Heizungs-App einlesen (mehrere auf einmal); die Werte (Kessel-, Vorlauf-, Abgas- und Warmwassertemperatur, Brennerstunden und -starts, Modulation, Pumpen) werden per Texterkennung direkt im Gerät erkannt, vor dem Speichern geprüft und mit der Außentemperatur zum Zeitpunkt ergänzt. Auswertung: Laufzeit pro Brennerstart, Brennerlaufzeit pro Tag, Temperaturverläufe, Heizkurve (Vorlauf über Außentemperatur), Hinweise, CSV-Export
 - **Präsentation** – PowerPoint-Datei mit frei wählbaren Inhalten (Verbrauch, Kosten, Tarifvergleich, Wetter) und echten, bearbeitbaren Diagrammen
 - **Zähler, Tarife, Rechnungen** – Stammdaten, bei Gas mit Zustandszahl und Brennwert
 - **iCloud-Abgleich** – gemeinsame, verschlüsselte Datei `energie-daten.enc.json` in iCloud Drive für alle Geräte; beim Einlesen werden die Daten zusammengeführt (neue Einträge beider Geräte bleiben erhalten, die neuere Änderung gewinnt, Gelöschtes kommt nicht zurück)
@@ -23,6 +24,10 @@ Alle Daten liegen nur im Browser (localStorage). Im Repository ist kein persönl
 ## Wetterdaten
 
 Für Hamburg sind die Monatswerte der DWD-Station Hamburg-Fuhlsbüttel ab 2016 eingebaut (Mitteltemperatur und Gradtagzahl nach VDI 2067). Neuere Monate und andere Standorte lädt die App über [Bright Sky](https://brightsky.dev), eine freie Schnittstelle zu den Daten des Deutschen Wetterdienstes.
+
+## Texterkennung
+
+Die Screenshots werden mit [Tesseract.js](https://github.com/naptha/tesseract.js) im Browser gelesen. Programm und deutsche Sprachdaten (einige MB) lädt die App beim ersten Einlesen von jsDelivr und speichert sie für die Offline-Nutzung; die Bilder selbst verlassen das Gerät nicht.
 
 ## Entwicklung
 

@@ -35,6 +35,7 @@ export function DataProvider({ children }) {
   const [readings, setReadings] = useCollection('readings')
   const [tariffs, setTariffs] = useCollection('tariffs')
   const [invoices, setInvoices] = useCollection('invoices')
+  const [boilerLogs, setBoilerLogs] = useCollection('boilerLogs')
   const [settingsRaw, setSettingsRaw] = useLS('settings', DEFAULT_SETTINGS)
   const [climateCache, setClimateCacheRaw] = useLS('climateCache', { months: {} })
   const [dailyWeather, setDailyWeatherRaw] = useLS('dailyWeather', { months: {} })
@@ -49,7 +50,7 @@ export function DataProvider({ children }) {
     return Object.values(MEDIA).filter((m) => used.has(m.id))
   }, [meters, tariffs, invoices])
   const value = {
-    meters, setMeters, readings, setReadings, tariffs, setTariffs, invoices, setInvoices,
+    meters, setMeters, readings, setReadings, tariffs, setTariffs, invoices, setInvoices, boilerLogs, setBoilerLogs,
     settings, setSettings, climateCache, setClimateCache, climate, activeMedia, dailyWeather, mergeDaily,
   }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>

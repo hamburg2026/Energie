@@ -1,7 +1,7 @@
 import { useState, useCallback } from 'react'
 import { lsGet } from './lsGet'
 
-export const KEYS = ['meters', 'readings', 'tariffs', 'invoices', 'settings', 'climateCache']
+export const KEYS = ['meters', 'readings', 'tariffs', 'invoices', 'boilerLogs', 'settings', 'climateCache']
 export const DEFAULT_SETTINGS = { locationName: 'Hamburg-Fuhlsbüttel', lat: 53.6332, lon: 9.9881, threshold: 150 }
 
 export function useLS(key, init) {
