@@ -74,8 +74,10 @@ export default function HouseProfile() {
                         <option value="">–</option>
                         {f.options.map((o) => <option key={o} value={o}>{o}</option>)}
                       </select>
+                    ) : f.type === 'number' ? (
+                      <input type="number" inputMode="decimal" placeholder={f.placeholder} value={house.profile[f.id] ?? ''} onChange={(e) => setProfile(f.id, e.target.value === '' ? '' : Number(e.target.value))} />
                     ) : (
-                      <input type="number" inputMode="numeric" placeholder={f.placeholder} value={house.profile[f.id] ?? ''} onChange={(e) => setProfile(f.id, e.target.value === '' ? '' : Number(e.target.value))} />
+                      <input type={f.type === 'date' ? 'date' : 'text'} placeholder={f.placeholder} value={house.profile[f.id] ?? ''} onChange={(e) => setProfile(f.id, e.target.value)} />
                     )}
                   </Field>
                 ))}

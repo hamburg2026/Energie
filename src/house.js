@@ -14,11 +14,23 @@ export const PROFILE_FIELDS = [
   { id: 'fenster', label: 'Fenster', group: 'Gebäude', options: ['Einfachglas', 'älteres Doppel- oder Isolierglas', 'Wärmeschutzglas 2-fach', '3-fach-Verglasung'] },
   { id: 'kellerdecke', label: 'Kellerdecke', group: 'Gebäude', options: ['ungedämmt', 'gedämmt', 'kein Keller', 'unbekannt'] },
   { id: 'treppenhaus', label: 'Treppenaufgang', group: 'Gebäude', options: ['offen über alle Etagen', 'mit Türen abgetrennt'] },
-  { id: 'heizflaechen', label: 'Heizflächen', group: 'Heizung', options: ['Heizkörper', 'Fußbodenheizung', 'beides'] },
-  { id: 'thermostate', label: 'Heizkörperventile', group: 'Heizung', options: ['alte Thermostatventile', 'voreinstellbare Thermostatventile', 'smarte Thermostate', 'Handventile ohne Thermostat'] },
-  { id: 'abgleich', label: 'Hydraulischer Abgleich', group: 'Heizung', options: ['nicht gemacht oder unbekannt', 'durchgeführt'] },
-  { id: 'raumfuehler', label: 'Raumfühler an der Heizung', group: 'Heizung', options: ['nein, nur Außenfühler', 'ja, Raumfühler oder Fernbedienung'] },
-  { id: 'zirkulation', label: 'Zirkulationspumpe', group: 'Heizung', options: ['keine', 'nach Zeitprogramm der Heizung', 'eigene Zeitschaltuhr an der Pumpe', 'läuft dauerhaft'] },
+  { id: 'kesselModell', label: 'Kessel: Hersteller und Modell', type: 'text', placeholder: 'z. B. Viessmann Vitodens 200-W', group: 'Heizungsanlage' },
+  { id: 'kesselBaujahr', label: 'Kessel: Baujahr', type: 'number', placeholder: 'z. B. 2012', group: 'Heizungsanlage' },
+  { id: 'kesselLeistung', label: 'Kessel: Nennleistung (kW)', type: 'number', placeholder: 'z. B. 19', group: 'Heizungsanlage' },
+  { id: 'brennstoff', label: 'Brennstoff', group: 'Heizungsanlage', options: ['Erdgas', 'Flüssiggas', 'Heizöl', 'Sonstiges'] },
+  { id: 'kesselart', label: 'Kesselart', group: 'Heizungsanlage', options: ['Brennwertkessel', 'Niedertemperaturkessel', 'Konstanttemperaturkessel', 'unbekannt'] },
+  { id: 'brenner', label: 'Brenner', type: 'text', placeholder: 'z. B. modulierender MatriX-Brenner', group: 'Heizungsanlage' },
+  { id: 'regelung', label: 'Regelung', type: 'text', placeholder: 'z. B. Vitotronic 200', group: 'Heizungsanlage' },
+  { id: 'speicher', label: 'Warmwasserspeicher', type: 'text', placeholder: 'z. B. Vitocell 100-W, 160 l', group: 'Heizungsanlage' },
+  { id: 'heizkreispumpeModell', label: 'Heizkreispumpe', type: 'text', placeholder: 'z. B. im Kessel eingebaut', group: 'Heizungsanlage' },
+  { id: 'zirkulationspumpeModell', label: 'Zirkulationspumpe (Modell)', type: 'text', placeholder: 'z. B. Vortex BlueOne BWO 155', group: 'Heizungsanlage' },
+  { id: 'letzteWartung', label: 'Letzte Wartung', type: 'date', group: 'Heizungsanlage' },
+  { id: 'wartungsfirma', label: 'Wartungsfirma', type: 'text', placeholder: 'Name und Telefon', group: 'Heizungsanlage' },
+  { id: 'heizflaechen', label: 'Heizflächen', group: 'Heizverteilung', options: ['Heizkörper', 'Fußbodenheizung', 'beides'] },
+  { id: 'thermostate', label: 'Heizkörperventile', group: 'Heizverteilung', options: ['alte Thermostatventile', 'voreinstellbare Thermostatventile', 'smarte Thermostate', 'Handventile ohne Thermostat'] },
+  { id: 'abgleich', label: 'Hydraulischer Abgleich', group: 'Heizverteilung', options: ['nicht gemacht oder unbekannt', 'durchgeführt'] },
+  { id: 'raumfuehler', label: 'Raumfühler an der Heizung', group: 'Heizverteilung', options: ['nein, nur Außenfühler', 'ja, Raumfühler oder Fernbedienung'] },
+  { id: 'zirkulation', label: 'Zirkulationspumpe', group: 'Heizverteilung', options: ['keine', 'nach Zeitprogramm der Heizung', 'eigene Zeitschaltuhr an der Pumpe', 'läuft dauerhaft'] },
 ]
 
 export const ROOM_PROBLEMS = ['zu kalt', 'kalter Boden', 'zu warm', 'Zugluft', 'feucht oder Schimmel']
@@ -53,6 +65,7 @@ export function suggestions(houseIn) {
   if (p.dachDaemmung === 'ungedämmt') add('dach', 'Dach oder oberste Geschossdecke dämmen', 'Über ein ungedämmtes Dach geht besonders viel Wärme verloren.')
   if (p.fenster === 'Einfachglas' || p.fenster === 'älteres Doppel- oder Isolierglas') add('fenster', 'Fensterdichtungen prüfen und erneuern; abends Vorhänge oder Rollläden schließen', 'Alte Verglasung strahlt Kälte ab; dichte Fugen und Vorhänge mindern Zugluft und Kältestrahlung.')
   if (p.zirkulation === 'läuft dauerhaft') add('zirkulation', 'Zirkulationspumpe per Zeitprogramm auf die üblichen Zapfzeiten begrenzen', 'Eine dauernd laufende Zirkulation kostet Wärme und Strom.')
+  if (p.letzteWartung && (Date.now() - new Date(p.letzteWartung).getTime()) / 86400000 > 400) add('wartung', 'Heizungswartung beauftragen – die letzte liegt über ein Jahr zurück', 'Eine jährliche Wartung hält Brenner und Wärmetauscher sauber und den Wirkungsgrad hoch.')
   if (isOldBuilding(p)) add('energieberatung', 'Geförderte Energieberatung mit Sanierungsfahrplan (iSFP) anfragen', 'Legt die sinnvolle Reihenfolge der Maßnahmen fest und kann die Förderung erhöhen. Aktuelle Förderbedingungen vor Beauftragung prüfen.')
   add('kurveSenken', 'Nach den Verbesserungen Raum-Soll und Heizkurve schrittweise senken und in der Auswertung beobachten', 'Erst wenn alle Räume gleichmäßig warm werden, lässt sich die Vorlauftemperatur senken, ohne dass einzelne Räume auskühlen.')
   const taken = new Set(house.actions.map((a) => a.ruleId).filter(Boolean))
