@@ -9,6 +9,8 @@ import { Field, Empty, RecCard, Stat } from './ui'
 import { fetchSnapshot, startLogin, finishLogin, hasPendingLogin, tokenStatus, logout, redirectUri, MAPPED_KEYS, withDerived } from '../viessmann'
 import { LineChart, BarChart } from './Charts'
 import { PlantSchema, HeatCurvePanel, SignaturePanel } from './BoilerViz'
+import Glossary from './Glossary'
+import { GLOSSARY_BY_FIELD } from '../glossary'
 
 const pad = (n) => String(n).padStart(2, '0')
 const localDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
@@ -352,6 +354,13 @@ export default function Boiler() {
     { name: 'Außen', color: '#2563eb', values: logs.map((l) => l.values?.aussenTemp ?? l.outside ?? null) },
   ].filter((s) => s.values.some((v) => v != null))
   const ivLabels = ivs.map((iv) => `${iv.to.date.slice(8, 10)}.${iv.to.date.slice(5, 7)}.`)
+  const glossaryValue = (e) => {
+    if (!last) return null
+    if (e.field) return last.values?.[e.field] != null ? fmtValue(FIELD[e.field], last.values[e.field]) : null
+    if (e.source === 'outside') return last.outside != null ? `${fmtDec(last.outside, 1)} °C` : null
+    if (e.source === 'outside24') return last.outside24 != null ? `${fmtDec(last.outside24, 1)} °C` : null
+    return null
+  }
 
   return (
     <>
@@ -396,7 +405,7 @@ export default function Boiler() {
               <h3 className="subhead">Einstellungen der Anlage</h3>
               <div className="mini-stats">
                 {SETTING_FIELDS.filter((f) => last.values?.[f.id] != null).map((f) => (
-                  <div key={f.id}><div className="stat-label">{f.label}</div><div className="mini-value">{fmtValue(f, last.values[f.id])}</div></div>
+                  <div key={f.id}><div className="stat-label" title={GLOSSARY_BY_FIELD[f.id]?.text}>{f.label}</div><div className="mini-value">{fmtValue(f, last.values[f.id])}</div></div>
                 ))}
               </div>
               {changes.length > 0 ? (
@@ -417,6 +426,8 @@ export default function Boiler() {
         !draft && <div className="module"><Empty>Noch keine Einträge. Lies die ersten Screenshots ein.</Empty></div>
       )}
 
+      <Glossary valueFor={last ? glossaryValue : undefined} />
+
       {logs.length > 0 && (
         <div className="module">
           <div className="module-head">
@@ -428,7 +439,7 @@ export default function Boiler() {
               <thead>
                 <tr>
                   <th>Datum</th><th className="num">Außen</th>
-                  {BOILER_FIELDS.filter((f) => logs.some((l) => l.values?.[f.id] != null)).map((f) => <th key={f.id} className="num">{f.label}</th>)}
+                  {BOILER_FIELDS.filter((f) => logs.some((l) => l.values?.[f.id] != null)).map((f) => <th key={f.id} className="num" title={GLOSSARY_BY_FIELD[f.id]?.text}>{f.label}</th>)}
                   <th />
                 </tr>
               </thead>
