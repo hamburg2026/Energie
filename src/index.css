@@ -586,3 +586,19 @@ button.small { font-size: 0.82rem; }
 .glossary-value { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--color-primary); white-space: nowrap; font-size: 0.9rem; }
 .glossary-item dd { margin: 0; font-size: 0.9rem; line-height: 1.45; }
 .glossary-tip { margin-top: 0.35rem; font-size: 0.82rem; color: var(--color-text-muted); }
+
+/* Mein Haus */
+.house-room { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(120px, 0.8fr) minmax(160px, 2fr) auto; gap: 0.5rem; align-items: center; margin-bottom: 0.5rem; }
+@media (max-width: 640px) { .house-room { grid-template-columns: 1fr 1fr auto; } .house-room input:nth-of-type(2) { grid-column: 1 / 3; grid-row: 2; } }
+.house-actions { list-style: none; margin: 0 0 0.75rem; padding: 0; display: grid; gap: 0.4rem; }
+.house-actions li { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; background: var(--color-bg); border-radius: 8px; padding: 0.55rem 0.75rem; }
+.house-actions label { display: flex; gap: 0.6rem; align-items: flex-start; cursor: pointer; line-height: 1.4; }
+.house-actions input[type="checkbox"] { width: 1.15rem; height: 1.15rem; margin-top: 0.1rem; flex: none; accent-color: var(--color-primary); }
+.house-actions li.done > label > span { color: var(--color-text-muted); text-decoration: line-through; }
+.house-add { display: flex; gap: 0.5rem; }
+.house-add input { flex: 1; }
+.house-suggestions { display: grid; gap: 0.4rem; }
+.house-suggestion { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; border: 1px dashed var(--color-border); border-radius: 8px; padding: 0.55rem 0.75rem; font-size: 0.9rem; }
+.house-suggestion button { flex: none; }
+@media (max-width: 640px) { .house-suggestion { flex-direction: column; align-items: stretch; } .house-suggestion button { align-self: flex-start; } }
+.house-room > input, .house-room > select { min-width: 0; width: 100%; box-sizing: border-box; }

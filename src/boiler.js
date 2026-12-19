@@ -171,7 +171,10 @@ export function summary(logs) {
 }
 
 // Hinweise aus dem letzten Stand und dem letzten Zeitraum
-export function hints(logs) {
+export function hints(logs, house = null) {
+  const hp = house?.profile || {}
+  const rooms = house?.rooms || []
+  const oldHouse = hp.baujahr != null && Number(hp.baujahr) < 1978 && hp.aussenwand !== 'mit Außendämmung'
   const { last, lastIv, lifetimePerStart } = summary(logs)
   if (!last) return []
   const v = last.values || {}
@@ -196,11 +199,16 @@ export function hints(logs) {
     if (v.vorlauf > target + 8) out.push({ level: 'info', text: `Vorlauf ${String(v.vorlauf).replace('.', ',')} °C bei ${String(t).replace('.', ',')} °C draußen ist eher hoch (Richtwert für Heizkörper ca. ${Math.round(target)}–${Math.round(target + 5)} °C). Heizkurve schrittweise senken und beobachten.` })
   }
   if (v.raumSoll != null && v.raumSoll >= 22.5) out.push({ level: 'info', text: `Raum-Soll „normal“ steht auf ${String(v.raumSoll).replace('.', ',')} °C. Die Heizkurve hebt den Vorlauf mit jedem Grad Soll mit an; jedes Grad weniger Raumtemperatur spart grob 6 % Heizenergie. Wenn es im Haus nicht zu kühl wird, schrittweise auf 21–22 °C senken.` })
-  if (v.raumSoll != null && v.raumSollReduziert != null && v.raumSoll - v.raumSollReduziert <= 2) out.push({ level: 'neutral', text: `Reduziert (${String(v.raumSollReduziert).replace('.', ',')} °C) liegt kaum unter normal (${String(v.raumSoll).replace('.', ',')} °C) – nachts wird fast wie tagsüber geheizt. Üblich sind 3–5 °C Absenkung, im ungedämmten Altbau eher 3 °C, damit morgens nicht zu lange nachgeheizt werden muss.` })
-  if (v.kurveNeigung != null && v.kurveNeigung > 1.4) out.push({ level: 'neutral', text: `Heizkurven-Neigung ${String(v.kurveNeigung).replace('.', ',')} ist für Heizkörper eher steil (üblich ca. 1,0–1,4). In kleinen Schritten (0,1) senken und ein paar Tage beobachten, ob alle Räume warm werden.` })
+  if (v.raumSoll != null && v.raumSollReduziert != null && v.raumSoll - v.raumSollReduziert < (oldHouse ? 2 : 2.01)) out.push({ level: 'neutral', text: `Reduziert (${String(v.raumSollReduziert).replace('.', ',')} °C) liegt kaum unter normal (${String(v.raumSoll).replace('.', ',')} °C) – nachts wird fast wie tagsüber geheizt. Üblich sind 3–5 °C Absenkung, im ungedämmten Altbau eher 3 °C, damit morgens nicht zu lange nachgeheizt werden muss.` })
+  const coldRoom = rooms.find((r) => r.problem === 'zu kalt')
+  if (v.kurveNeigung != null && v.kurveNeigung > 1.4 && coldRoom && hp.raumfuehler !== 'ja, Raumfühler oder Fernbedienung') out.push({ level: 'info', text: `Die Heizung regelt nur nach der Außentemperatur, und ${coldRoom.name ? `der Raum „${coldRoom.name}“` : 'mindestens ein Raum'} bleibt kalt. Dann wird die Heizkurve meist so hoch gestellt, dass auch dieser Raum warm wird – das übrige Haus wird überheizt. Erst die Wärmeverteilung verbessern (Ventile, hydraulischer Abgleich, siehe „Mein Haus“), dann Neigung und Raum-Soll senken.` })
+  else if (v.kurveNeigung != null && v.kurveNeigung > (oldHouse ? 1.8 : 1.4)) out.push({ level: 'neutral', text: oldHouse
+    ? `Heizkurven-Neigung ${String(v.kurveNeigung).replace('.', ',')} ist selbst für einen ungedämmten Altbau steil (üblich ca. 1,4–1,8). In kleinen Schritten (0,1) senken und beobachten, ob alle Räume warm werden.`
+    : `Heizkurven-Neigung ${String(v.kurveNeigung).replace('.', ',')} ist für Heizkörper eher steil (üblich ca. 1,0–1,4). In kleinen Schritten (0,1) senken und ein paar Tage beobachten, ob alle Räume warm werden.` })
   if (v.warmwasser != null && v.warmwasser < 50) out.push({ level: 'info', text: `Warmwasser nur ${String(v.warmwasser).replace('.', ',')} °C. Unter 50 °C steigt das Legionellen-Risiko; 55–60 °C sind üblich.` })
   const zirkOn = sortLogs(logs).filter((l) => l.values?.zirkulation != null)
-  if (zirkOn.length >= 3 && zirkOn.every((l) => l.values.zirkulation)) out.push({ level: 'neutral', text: 'Die Zirkulationspumpe war bei jedem Eintrag an. Ein Zeitprogramm (z. B. morgens und abends) spart Gas und Strom.' })
+  const zirkTimed = hp.zirkulation === 'eigene Zeitschaltuhr an der Pumpe' || hp.zirkulation === 'nach Zeitprogramm der Heizung'
+  if (!zirkTimed && zirkOn.length >= 3 && zirkOn.every((l) => l.values.zirkulation)) out.push({ level: 'neutral', text: 'Die Zirkulationspumpe war bei jedem Eintrag an. Ein Zeitprogramm (z. B. morgens und abends) spart Gas und Strom. Hat die Pumpe eine eigene Zeitschaltuhr, kannst du das unter „Mein Haus“ angeben.' })
   return out
 }
 

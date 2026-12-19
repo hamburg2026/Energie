@@ -10,6 +10,7 @@ import { fetchSnapshot, startLogin, finishLogin, hasPendingLogin, tokenStatus, l
 import { LineChart, BarChart } from './Charts'
 import { PlantSchema, HeatCurvePanel, SignaturePanel } from './BoilerViz'
 import Glossary from './Glossary'
+import HouseProfile from './HouseProfile'
 import { GLOSSARY_BY_FIELD } from '../glossary'
 
 const pad = (n) => String(n).padStart(2, '0')
@@ -257,7 +258,7 @@ export default function Boiler() {
   const derived = boilerLogs.map(withDerived)
   const logs = sortLogs(derived)
   const { last, lastIv, ivs, lifetimePerStart } = summary(derived)
-  const tips = hints(derived)
+  const tips = hints(derived, settings.house)
   const changes = settingChanges(derived)
   const sig = signature(ivs, dailyWeather?.loc === `${settings.lat},${settings.lon}` ? dailyWeather : null)
   const gasMeter = meters.find((m) => m.medium === 'gas')
@@ -425,6 +426,8 @@ export default function Boiler() {
       ) : (
         !draft && <div className="module"><Empty>Noch keine Einträge. Lies die ersten Screenshots ein.</Empty></div>
       )}
+
+      <HouseProfile />
 
       <Glossary valueFor={last ? glossaryValue : undefined} />
 
