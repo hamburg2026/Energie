@@ -10,13 +10,13 @@ const GROUPS = [...new Set(SECTIONS.map((s) => s.group))]
 
 export default function Report() {
   const data = useData()
-  const { activeMedia, climate } = data
+  const { activeMedia, climate, boilerLogs } = data
   const saved = lsGet('reportOptions', null)
   const years = climateYears(climate)
   const defYear = [...years].reverse().find((y) => yearSummary(climate, y).complete) || years[years.length - 1]
   const [title, setTitle] = useState(saved?.title || 'Energiekosten im Überblick')
   const [media, setMedia] = useState(() => new Set(saved?.media?.filter((m) => activeMedia.some((a) => a.id === m)) || activeMedia.map((m) => m.id)))
-  const [sections, setSections] = useState(() => new Set(saved?.sections || SECTIONS.map((s) => s.id)))
+  const [sections, setSections] = useState(() => new Set(saved?.sections ? [...saved.sections, ...SECTIONS.filter((s) => !(saved.known || []).includes(s.id) && s.group === 'Heizung').map((s) => s.id)] : SECTIONS.map((s) => s.id)))
   const [weatherYear, setWeatherYear] = useState(saved?.weatherYear && years.includes(saved.weatherYear) ? saved.weatherYear : defYear)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
@@ -26,11 +26,11 @@ export default function Report() {
 
   async function create() {
     if (!sections.size) return setMsg('Bitte mindestens einen Abschnitt auswählen.')
-    const needsMedia = SECTIONS.some((s) => sections.has(s.id) && s.group !== 'Wetter' && s.id !== 'title')
+    const needsMedia = SECTIONS.some((s) => sections.has(s.id) && !['Wetter', 'Heizung', 'Allgemein'].includes(s.group))
     if (needsMedia && !media.size) return setMsg('Bitte mindestens eine Energieart auswählen.')
     setBusy(true); setMsg('')
     try {
-      const opts = { title: title.trim() || 'Energiekosten', media: [...media], sections: SECTIONS.map((s) => s.id).filter((id) => sections.has(id)), weatherYear }
+      const opts = { title: title.trim() || 'Energiekosten', media: [...media], sections: SECTIONS.map((s) => s.id).filter((id) => sections.has(id)), known: SECTIONS.map((s) => s.id), weatherYear }
       localStorage.setItem('reportOptions', JSON.stringify(opts))
       const [{ default: PptxGenJS }, { buildDeck }] = await Promise.all([import('pptxgenjs'), import('../report/buildDeck')])
       const pres = await buildDeck(PptxGenJS, data, opts)
@@ -41,13 +41,13 @@ export default function Report() {
     } finally { setBusy(false) }
   }
 
-  if (!activeMedia.length && !years.length) return <div className="module"><Empty>Noch keine Daten für eine Präsentation.</Empty></div>
+  if (!activeMedia.length && !years.length && !boilerLogs?.length) return <div className="module"><Empty>Noch keine Daten für eine Präsentation.</Empty></div>
 
   return (
     <>
       <div className="module">
         <h2>Präsentation zusammenstellen</h2>
-        <p className="muted small">Die App erzeugt eine PowerPoint-Datei mit den aktuellen Daten aus diesem Browser, Stand {fmtDate(todayISO())}. Die Diagramme sind echte PowerPoint-Diagramme und lassen sich dort weiter bearbeiten.</p>
+        <p className="muted small">Die App erzeugt eine PowerPoint-Datei mit den aktuellen Daten aus diesem Browser, Stand {fmtDate(todayISO())}. Die Diagramme sind echte PowerPoint-Diagramme und lassen sich dort weiter bearbeiten. Vor jedem Themenblock steht eine Kapitelfolie; die Heizungsfolien nutzen die Einträge der Heizungsanlage und die Angaben unter „Mein Haus“.</p>
         <div className="form-grid">
           <Field label="Titel"><input value={title} onChange={(e) => setTitle(e.target.value)} /></Field>
           {years.length > 0 && (
