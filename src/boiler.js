@@ -192,11 +192,26 @@ export function hints(logs, house = null) {
     else out.push({ level: 'info', text: `Abgastemperatur ${String(v.abgasTemp).replace('.', ',')} °C: Die Therme kondensiert kaum. Heizkurve senken und Thermostatventile weiter öffnen.` })
   }
   const tOut = v.aussenTemp ?? last.outside
+  const coldRoomNoSensor = rooms.some((r) => r.problem === 'zu kalt') && hp.raumfuehler !== 'ja, Raumfühler oder Fernbedienung'
   if (v.vorlauf != null && tOut != null) {
-    const t = tOut
-    // grobe Richtwerte für Heizkörper bei unsaniertem bis teilsaniertem Altbau
-    const target = Math.min(70, 20 + (t < 20 ? (20 - t) * 2.2 : 0))
-    if (v.vorlauf > target + 8) out.push({ level: 'info', text: `Vorlauf ${String(v.vorlauf).replace('.', ',')} °C bei ${String(t).replace('.', ',')} °C draußen ist eher hoch (Richtwert für Heizkörper ca. ${Math.round(target)}–${Math.round(target + 5)} °C). Heizkurve schrittweise senken und beobachten.` })
+    const num = (x) => String(Math.round(x * 10) / 10).replace('.', ',')
+    // zuletzt bekannte Einstellungen (Screenshots der Statusseite enthalten sie oft nicht)
+    let cur = null, wwSoll = null
+    for (const l of sortLogs(logs)) { cur = curveOf(l.values) || cur; wwSoll = l.values?.wwSoll ?? wwSoll }
+    const expected = cur ? heatCurve(tOut, cur) : null
+    const wwFresh = v.warmwasser != null && wwSoll != null && v.warmwasser >= wwSoll + 1
+    const aboveSoll = v.kesselSoll != null && v.vorlauf > v.kesselSoll + 5
+    const aboveCurve = expected != null && v.vorlauf > expected + 8
+    const restheat = `Ohne Mischer geht diese Wärme direkt in die Heizkörper. Kein Grund, die Heizkurve zu ändern. Falls das oft vorkommt: mit dem Heizungsbauer klären, ob sich die Kesseltemperatur beim Warmwasserladen senken lässt oder das Warmwasser früh morgens geladen werden kann.`
+    if (v.speicherladepumpe === true) out.push({ level: 'neutral', text: `Der Warmwasserspeicher wird gerade geladen. Der Vorlauf von ${num(v.vorlauf)} °C ist deshalb höher als sonst und sagt nichts über die Heizkurve aus.` })
+    else if ((aboveCurve || aboveSoll) && wwFresh) out.push({ level: 'neutral', text: `Vorlauf ${num(v.vorlauf)} °C liegt über ${aboveSoll ? `dem Kessel-Soll (${num(v.kesselSoll)} °C)` : `deiner Heizkurve (ca. ${Math.round(expected)} °C bei ${num(tOut)} °C draußen)`}. Das Warmwasser steht mit ${num(v.warmwasser)} °C über dem Soll – vermutlich Restwärme nach dem Warmwasserladen. ${restheat}` })
+    else if (aboveSoll) out.push({ level: 'neutral', text: `Vorlauf ${num(v.vorlauf)} °C liegt über dem Kessel-Soll (${num(v.kesselSoll)} °C) – vermutlich Restwärme, etwa nach dem Warmwasserladen. ${restheat}` })
+    else if (aboveCurve) out.push({ level: 'neutral', text: `Vorlauf ${num(v.vorlauf)} °C liegt deutlich über deiner Heizkurve (ca. ${Math.round(expected)} °C bei ${num(tOut)} °C draußen). Mögliche Ursachen: Warmwasserladen, Aufheizen nach der Absenkung, ein Zeitprogramm oder eine Sonderfunktion. Ein Eintrag mit den Einstellungen (Kessel-Soll) zeigt, was die Regelung gerade verlangt.` })
+    else if (expected == null) {
+      // grobe Richtwerte für Heizkörper, solange die Heizkurve unbekannt ist
+      const target = Math.min(75, 20 + (tOut < 20 ? (20 - tOut) * (oldHouse ? 2.6 : 2.2) : 0))
+      if (v.vorlauf > target + 8 && !wwFresh) out.push({ level: 'neutral', text: `Vorlauf ${num(v.vorlauf)} °C bei ${num(tOut)} °C draußen ist eher hoch (Richtwert für Heizkörper${oldHouse ? ' im Altbau' : ''} ca. ${Math.round(target)}–${Math.round(target + 5)} °C). ${coldRoomNoSensor ? 'Bei kalten Räumen erst die Wärmeverteilung verbessern (siehe „Mein Haus“), dann die Heizkurve senken.' : 'Ein Eintrag mit den Einstellungen zeigt, ob die Heizkurve oder ein kurzfristiger Grund dahintersteckt.'}` })
+    }
   }
   if (v.raumSoll != null && v.raumSoll >= 22.5) out.push({ level: 'info', text: `Raum-Soll „normal“ steht auf ${String(v.raumSoll).replace('.', ',')} °C. Die Heizkurve hebt den Vorlauf mit jedem Grad Soll mit an; jedes Grad weniger Raumtemperatur spart grob 6 % Heizenergie. Wenn es im Haus nicht zu kühl wird, schrittweise auf 21–22 °C senken.` })
   if (v.raumSoll != null && v.raumSollReduziert != null && v.raumSoll - v.raumSollReduziert < (oldHouse ? 2 : 2.01)) out.push({ level: 'neutral', text: `Reduziert (${String(v.raumSollReduziert).replace('.', ',')} °C) liegt kaum unter normal (${String(v.raumSoll).replace('.', ',')} °C) – nachts wird fast wie tagsüber geheizt. Üblich sind 3–5 °C Absenkung, im ungedämmten Altbau eher 3 °C, damit morgens nicht zu lange nachgeheizt werden muss.` })
