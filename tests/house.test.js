@@ -46,3 +46,15 @@ test('Hinweise berücksichtigen das Hausprofil', () => {
   assert.doesNotMatch(withHouse, /Zirkulationspumpe war bei jedem Eintrag an/)
   assert.match(withHouse, /Raum „Testraum“ bleibt kalt/)
 })
+
+test('hoher Vorlauf nach dem Warmwasserladen gilt als Restwärme, nicht als zu hohe Heizkurve', () => {
+  const logs = [
+    { id: 'a', date: '2026-12-18', time: '18:14', values: { vorlauf: 59.6, aussenTemp: 8.2, kurveNeigung: 1.6, kurveNiveau: 0, raumSoll: 23, wwSoll: 55, warmwasser: 54.7, speicherladepumpe: false } },
+    { id: 'b', date: '2026-12-19', time: '10:44', outside: 5.3, values: { vorlauf: 71, warmwasser: 57.4, speicherladepumpe: false, brenner: true } },
+  ]
+  const t = hints(logs).map((h) => h.text).join(' ')
+  assert.match(t, /Restwärme nach dem Warmwasserladen/)
+  assert.doesNotMatch(t, /Heizkurve schrittweise senken/)
+  const loading = hints([{ ...logs[1], values: { ...logs[1].values, speicherladepumpe: true } }]).map((h) => h.text).join(' ')
+  assert.match(loading, /wird gerade geladen/)
+})
