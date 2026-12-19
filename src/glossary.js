@@ -2,7 +2,7 @@
 // aus dem Gerätestatus sowie die Fachbegriffe der Auswertung.
 // `field` verweist auf die id in BOILER_FIELDS (boiler.js), damit der aktuelle Wert angezeigt werden kann.
 
-export const GLOSSARY_GROUPS = ['Temperaturen', 'Brenner', 'Pumpen', 'Einstellungen', 'Fachbegriffe']
+export const GLOSSARY_GROUPS = ['Temperaturen', 'Brenner', 'Pumpen', 'Einstellungen', 'Fachbegriffe', 'Hintergrundwissen']
 
 export const GLOSSARY = [
   // Temperaturen
@@ -84,9 +84,9 @@ export const GLOSSARY = [
   // Fachbegriffe
   { id: 'sollIst', group: 'Fachbegriffe', term: 'Soll und Ist',
     text: '„Soll“ ist der gewünschte Wert, den die Regelung anstrebt, „Ist“ der gemessene.' },
-  { id: 'brennwert', group: 'Fachbegriffe', term: 'Brennwert',
-    text: 'Technik, die auch die Wärme aus dem Wasserdampf im Abgas nutzt. Dazu muss das Abgas unter den Taupunkt abkühlen und kondensieren.',
-    tip: 'Bringt rund 10 % mehr Wärme aus dem Gas als ein alter Heizwertkessel.' },
+  { id: 'brennwert', group: 'Fachbegriffe', term: 'Brennwerttechnik',
+    text: 'Kesseltechnik, die auch die Wärme aus dem Wasserdampf im Abgas nutzt. Dazu muss das Abgas unter den Taupunkt abkühlen und kondensieren.',
+    tip: 'Bringt bei Erdgas bis zu etwa 11 % mehr Wärme als ein alter Heizwertkessel. Mehr dazu unter „Brennwerteffekt“.' },
   { id: 'taupunkt', group: 'Fachbegriffe', term: 'Taupunkt',
     text: 'Temperatur, unter der der Wasserdampf im Abgas zu Wasser kondensiert – bei Erdgas etwa 55 °C.' },
   { id: 'spreizung', group: 'Fachbegriffe', term: 'Spreizung',
@@ -133,6 +133,43 @@ export const GLOSSARY = [
   { id: 'kerndaemmung', group: 'Fachbegriffe', term: 'Kerndämmung',
     text: 'Dämmstoff wird in die Luftschicht von zweischaligem Mauerwerk eingeblasen.',
     tip: 'Geht meist in ein bis zwei Tagen ohne Gerüst und ist im Verhältnis zur Wirkung sehr günstig. Vorher prüft ein Fachbetrieb die Luftschicht mit Probebohrungen.' },
+  // Hintergrundwissen: die Physik hinter den Werten
+  { id: 'brennwerteffekt', group: 'Hintergrundwissen', term: 'Brennwerteffekt',
+    text: 'Beim Verbrennen von Erdgas (vor allem Methan) entstehen CO₂ und viel Wasserdampf. Im Dampf steckt Verdampfungswärme. Kühlt das Abgas unter den Taupunkt, kondensiert der Dampf zu Wasser und gibt diese Wärme an das Heizwasser ab.',
+    tip: 'Voraussetzung ist ein kühler Rücklauf, denn er kühlt im Kessel das Abgas. Eine Abgastemperatur unter etwa 45 °C zeigt volle Kondensation, 45–55 °C teilweise, darüber kaum.' },
+  { id: 'heizwertBrennwert', group: 'Hintergrundwissen', term: 'Heizwert und Brennwert',
+    text: 'Der Heizwert (Hi) ist die Wärme aus der Verbrennung ohne die Wärme im Wasserdampf. Der Brennwert (Hs) zählt sie mit. Bei Erdgas ist der Brennwert etwa 11 % höher als der Heizwert.',
+    tip: 'Deshalb nennen Hersteller oft Wirkungsgrade über 100 %: Sie beziehen sich auf den Heizwert. Bezogen auf den Brennwert bleibt jeder Kessel unter 100 %.' },
+  { id: 'kondensat', group: 'Hintergrundwissen', term: 'Kondensat',
+    text: 'Das Wasser, das im Brennwertkessel aus dem Abgas kondensiert. Aus 1 m³ Erdgas entstehen theoretisch rund 1,5 Liter Wasser; wie viel davon kondensiert, hängt von der Rücklauftemperatur ab.',
+    tip: 'Kondensat ist leicht sauer und läuft über einen Schlauch in den Abfluss. Tropft viel Kondensat, arbeitet der Kessel gut im Brennwertbereich.' },
+  { id: 'gasKwh', group: 'Hintergrundwissen', term: 'Vom Kubikmeter zur Kilowattstunde',
+    text: 'Der Gaszähler misst Kubikmeter. Abgerechnet wird in Kilowattstunden: kWh = m³ × Zustandszahl × Brennwert. Die Zustandszahl rechnet auf Normbedingungen um (Druck, Temperatur), der Brennwert sagt, wie viel Energie in einem Normkubikmeter steckt.',
+    tip: 'Typisch sind etwa 0,95 × 11,4 kWh, also gut 10 kWh pro m³. Beide Werte stehen auf der Gasrechnung.' },
+  { id: 'waermeverlust', group: 'Hintergrundwissen', term: 'Wärmeverlust durch Bauteile (U-Wert)',
+    text: 'Wie viel Wärme durch Wand, Fenster oder Dach verloren geht, hängt von Fläche, Temperaturunterschied innen–außen und dem U-Wert ab: Verlust = U × Fläche × Temperaturdifferenz. Der U-Wert in W/(m²·K) sagt, wie viele Watt pro Quadratmeter und Grad Unterschied durchgehen.',
+    tip: 'Grobe Richtwerte: Wand der 1950er etwa 1,2–1,6; mit Kerndämmung etwa 0,4–0,6; altes Doppelglas etwa 2,8–3; Wärmeschutzglas 2-fach etwa 1,1; 3-fach etwa 0,5–0,7.' },
+  { id: 'gradtag', group: 'Hintergrundwissen', term: 'Gradtag und Gradtagzahl',
+    text: 'Maß für den Heizbedarf: An jedem Tag mit weniger als 15 °C Tagesmittel zählt die Differenz zu 20 °C. Ein Tag mit 5 °C ergibt 15 Gradtage. Über ein Jahr summiert ergibt sich die Gradtagzahl.',
+    tip: 'Verbrauch pro Gradtag macht kalte und milde Jahre vergleichbar. Sinkt er nach einer Maßnahme, hat sie gewirkt.' },
+  { id: 'raumtemp6', group: 'Hintergrundwissen', term: 'Warum 1 Grad weniger etwa 6 % spart',
+    text: 'Der Wärmeverlust ist proportional zum Temperaturunterschied zwischen innen und außen. Im Winter liegt dieser Unterschied im Mittel bei etwa 15–17 K; ein Grad weniger innen verringert ihn um rund 6 %.',
+    tip: 'Faustregel, kein exakter Wert: In milden Wochen spart ein Grad prozentual mehr, bei Frost weniger.' },
+  { id: 'heizkoerperleistung', group: 'Hintergrundwissen', term: 'Heizkörperleistung und Vorlauftemperatur',
+    text: 'Ein Heizkörper gibt umso mehr Wärme ab, je wärmer er gegenüber dem Raum ist. Die Leistung steigt dabei überproportional (Exponent etwa 1,3). Die Typenschild-Leistung gilt meist für 75/65 °C bei 20 °C Raumtemperatur.',
+    tip: 'Bei 55/45 °C liefert derselbe Heizkörper nur noch etwa die Hälfte. Deshalb braucht ein Raum mit kleinem Heizkörper einen hohen Vorlauf – oder einen größeren Heizkörper.' },
+  { id: 'strahlung', group: 'Hintergrundwissen', term: 'Strahlung, Konvektion und Kältestrahlung',
+    text: 'Heizkörper geben Wärme als Strahlung und über aufsteigende warme Luft (Konvektion) ab. Wie warm wir uns fühlen, hängt von der Luft und von den Oberflächen ringsum ab, etwa dem Mittelwert aus beiden.',
+    tip: 'Kalte Wände, Böden oder große Fenster „strahlen Kälte ab“: Bei 21 °C Luft und 15 °C kalter Wand fühlt es sich eher wie 18 °C an. Dämmung erhöht die Oberflächentemperatur und damit die Behaglichkeit.' },
+  { id: 'auskuehlen', group: 'Hintergrundwissen', term: 'Speichermasse und Auskühlen',
+    text: 'Wände, Decken und Möbel speichern Wärme. Bei einer Absenkung kühlen zuerst die Luft und dann langsam die Bauteile aus; morgens muss diese Wärme wieder nachgeheizt werden.',
+    tip: 'In schlecht gedämmten Häusern kühlen die Bauteile schnell aus. Eine starke Absenkung spart dort weniger als erhofft und macht es morgens lange ungemütlich; 2–3 K sind ein guter Kompromiss.' },
+  { id: 'schimmel', group: 'Hintergrundwissen', term: 'Luftfeuchte, Taupunkt und Schimmel',
+    text: 'Warme Luft kann mehr Wasserdampf aufnehmen als kalte. Kühlt Raumluft an einer kalten Oberfläche ab, steigt dort die relative Feuchte. Ab etwa 80 % an der Oberfläche kann Schimmel wachsen, bei 100 % schlägt sich Wasser nieder.',
+    tip: 'Bei 20 °C und 50 % Luftfeuchte wird es an Flächen unter etwa 12–13 °C kritisch. Deshalb sind kalte Außenecken und Fensterlaibungen in Altbauten anfällig: regelmäßig stoßlüften, Möbel etwas von Außenwänden abrücken.' },
+  { id: 'brennwertKessel', group: 'Hintergrundwissen', term: 'Taktverluste',
+    text: 'Bei jedem Start spült der Kessel den Brennraum mit Luft, und die ersten Minuten läuft er nicht optimal. Viele kurze Starts kosten deshalb Wirkungsgrad und belasten Zündung und Bauteile.',
+    tip: 'Lange Laufzeiten bei niedriger Modulation sind ideal. Kurze Laufzeiten deuten auf zu hohe Leistung, zu hohe Heizkurve oder gedrosselten Durchfluss hin.' },
   { id: 'kelvin', group: 'Fachbegriffe', term: 'K (Kelvin)',
     text: 'Einheit für Temperaturunterschiede: 1 K entspricht 1 °C Differenz.' },
 ]
