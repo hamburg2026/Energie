@@ -327,3 +327,57 @@ export function burnerPower(ivs, meter, rs, factorAt) {
   }
   return items.length ? { items, kwh, hours, kw: kwh / hours } : null
 }
+
+// ── Brennerstunden je Kalendertag ─────────────────────────────────────
+// Die Zählerdifferenz zwischen zwei Einträgen ist gemessen und bleibt exakt erhalten. Liegen die
+// Einträge weiter auseinander, wird sie nach Außentemperatur auf die Tage verteilt (geschätzt).
+// Ein Tag gilt als gemessen, wenn alle Zeiträume, die ihn abdecken, höchstens maxExactHours lang sind.
+const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+
+export function dailyBurnerHours(logs, daily, sig, { maxExactHours = 8 } = {}) {
+  const pts = sortLogs(logs).filter((l) => l.values?.brennerStunden != null)
+  if (pts.length < 2) return []
+  const reg = sig?.reg && sig.reg.b < 0 && (sig.reg.r2 ?? 0) >= 0.3 ? sig.reg : null
+  const tempCache = {}
+  const tempOf = (key) => {
+    if (!(key in tempCache)) {
+      const next = new Date(`${key}T12:00:00`); next.setDate(next.getDate() + 1)
+      tempCache[key] = meanTempBetween(daily, key, dayKey(next))
+    }
+    return tempCache[key]
+  }
+  // Erwartete Brennerstunden pro Tag als Gewicht: eigene Energiesignatur, sonst Gradtage + Sockel für Warmwasser
+  const weight = (key) => {
+    const t = tempOf(key)
+    if (t == null) return 1
+    return reg ? Math.max(0.3, reg.a + reg.b * t) : Math.max(0, 16 - t) + 2
+  }
+  const days = {}
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i]
+    const ta = logTs(a), tb = logTs(b)
+    const dH = b.values.brennerStunden - a.values.brennerStunden
+    if (tb <= ta || dH < 0) continue
+    const exact = (tb - ta) / 3600000 <= maxExactHours
+    // in Tagesabschnitte zerlegen
+    const segs = []
+    let t = ta
+    while (t < tb) {
+      const d = new Date(t)
+      const end = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime()
+      const segEnd = Math.min(end, tb)
+      segs.push({ key: dayKey(d), frac: (segEnd - t) / 86400000 })
+      t = segEnd
+    }
+    const total = segs.reduce((s, x) => s + x.frac * weight(x.key), 0)
+    for (const x of segs) {
+      const e = days[x.key] || (days[x.key] = { date: x.key, hours: 0, covered: 0, exact: true, temp: tempOf(x.key) })
+      e.hours += total > 0 ? (dH * x.frac * weight(x.key)) / total : dH / segs.length
+      e.covered += x.frac
+      if (!exact) e.exact = false
+    }
+  }
+  // nur vollständig abgedeckte Tage (der erste und der laufende Tag fallen weg)
+  return Object.values(days).filter((d) => d.covered > 0.999).sort((x, y) => x.date.localeCompare(y.date))
+    .map(({ covered, ...d }) => ({ ...d, hours: Math.min(24, d.hours) }))
+}
