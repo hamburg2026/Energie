@@ -56,7 +56,7 @@ export default function Settings() {
           {isHamburg(settings) ? 'Für Hamburg sind die Monatswerte der DWD-Station Fuhlsbüttel ab 2016 eingebaut. ' : ''}
           Neuere Monate holt die App über die kostenlose Schnittstelle Bright Sky (Daten des Deutschen Wetterdienstes).
         </p>
-        <p className="muted small">Vorhanden: {months.length ? `${months[0].split('-').reverse().join('/')} bis ${months[months.length - 1].split('-').reverse().join('/')}` : 'keine'}{climateCache.updatedAt ? ` · zuletzt geladen ${fmtDate(climateCache.updatedAt.slice(0, 10))}` : ''}</p>
+        <p className="muted small">Vorhanden: {months.length ? `${months[0].split('-').reverse().join('/')} bis ${months[months.length - 1].split('-').reverse().join('/')}` : 'keine'}{climateCache.updatedAt ? ` · zuletzt geladen ${new Date(climateCache.updatedAt).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })}` : ''}</p>
         <div className="btn-row"><button onClick={loadWeather} disabled={busy}>{busy ? 'Lädt …' : 'Wetterdaten aktualisieren'}</button></div>
       </div>
       {msg && <p className="toast" role="status">{msg}</p>}
