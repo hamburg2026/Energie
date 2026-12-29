@@ -4,7 +4,7 @@ import { uid } from '../store'
 import { todayISO, fmtDate, readingsFor, factorAt } from '../calc'
 import { fmtDec, fmtInt } from '../fmt'
 import { fetchOutsideAt, loadDaily } from '../weather'
-import { BOILER_FIELDS, FIELD, parseScreenshot, mergeResults, plausible, parseGermanNumber, sortLogs, summary, hints, toCSV, SETTING_FIELDS, settingChanges, signature, burnerPower } from '../boiler'
+import { BOILER_FIELDS, FIELD, parseScreenshot, mergeResults, plausible, parseGermanNumber, sortLogs, summary, hints, toCSV, SETTING_FIELDS, settingChanges, signature, burnerPower, dailyBurnerHours } from '../boiler'
 import { Field, Empty, RecCard, Stat } from './ui'
 import { fetchSnapshot, startLogin, finishLogin, hasPendingLogin, tokenStatus, logout, redirectUri, MAPPED_KEYS, withDerived } from '../viessmann'
 import { LineChart, BarChart } from './Charts'
@@ -260,7 +260,10 @@ export default function Boiler() {
   const { last, lastIv, ivs, lifetimePerStart } = summary(derived)
   const tips = hints(derived, settings.house)
   const changes = settingChanges(derived)
-  const sig = signature(ivs, dailyWeather?.loc === `${settings.lat},${settings.lon}` ? dailyWeather : null)
+  const dailyStore = dailyWeather?.loc === `${settings.lat},${settings.lon}` ? dailyWeather : null
+  const sig = signature(ivs, dailyStore)
+  const perDay = dailyBurnerHours(derived, dailyStore, sig).slice(-45)
+  const anyEstimated = perDay.some((d) => !d.exact)
   const gasMeter = meters.find((m) => m.medium === 'gas')
   const power = gasMeter ? burnerPower(ivs, gasMeter, readingsFor(gasMeter.id, readings), factorAt) : null
 
@@ -420,8 +423,20 @@ export default function Boiler() {
             </>
           )}
           {logs.length >= 2 && tempSeries.length > 0 && <LineChart title="Temperaturen (°C)" labels={labels} series={tempSeries} format={(v) => fmtDec(v, 0)} />}
-          {ivs.length > 0 && <BarChart title="Ø Brennerlaufzeit pro Tag zwischen zwei Einträgen (h)" labels={ivLabels} series={[{ name: 'h pro Tag', color: '#dc2626', values: ivs.map((iv) => Math.round(iv.hoursPerDay * 10) / 10) }]} format={(v) => fmtDec(v, 1)} />}
-          {ivs.length > 0 && <p className="muted small" style={{ margin: '-0.25rem 0 0.75rem' }}>Die App sieht nur die Zählerstände zum Zeitpunkt eines Eintrags. Jeder Balken ist deshalb der Durchschnitt über den ganzen Zeitraum zwischen zwei Einträgen, nicht der Wert eines einzelnen Tages. Für Tageswerte braucht es einen Eintrag pro Tag.</p>}
+          {perDay.length > 0 && (
+            <>
+              <BarChart title="Brennerstunden pro Tag" labels={perDay.map((d) => `${d.date.slice(8, 10)}.${d.date.slice(5, 7)}.`)}
+                series={[{ name: anyEstimated ? 'gemessen (dunkel) · geschätzt (hell)' : 'gemessen', color: '#dc2626', colors: perDay.map((d) => (d.exact ? '#dc2626' : '#fca5a5')), values: perDay.map((d) => Math.round(d.hours * 10) / 10) }]}
+                format={(v) => fmtDec(v, 1)} />
+              {anyEstimated && (
+                <p className="muted small" style={{ margin: '-0.25rem 0 0.75rem' }}>
+                  <strong>Hell = geschätzt.</strong> Die Brennerstunden zwischen zwei Einträgen sind gemessen und stimmen in der Summe genau.
+                  Wie sie sich auf die einzelnen Tage verteilen, schätzt die App nach der Außentemperatur{sig.reg && sig.reg.b < 0 && (sig.reg.r2 ?? 0) >= 0.3 ? ' und deiner bisherigen Energiesignatur' : ''} – kalte Tage bekommen mehr.
+                  Dunkel = gemessen (Einträge höchstens 8 Stunden auseinander). Angezeigt werden nur abgeschlossene Tage.
+                </p>
+              )}
+            </>
+          )}
           {ivs.length > 0 && <BarChart title="Ø Minuten Laufzeit pro Brennerstart zwischen zwei Einträgen" labels={ivLabels} series={[{ name: 'min pro Start', color: '#0f766e', values: ivs.map((iv) => (iv.runtimePerStart != null ? Math.round(iv.runtimePerStart * 60) : null)) }]} format={(v) => fmtInt(v)} />}
           <HeatCurvePanel logs={logs} last={last} />
           <SignaturePanel sig={sig} power={power} />

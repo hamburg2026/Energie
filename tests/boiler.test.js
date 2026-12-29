@@ -101,3 +101,26 @@ test('Energiesignatur und Brennerleistung', async () => {
   assert.ok(p.kw > 0)
   assert.equal(p.items.length, 4)
 })
+
+test('Brennerstunden je Tag: Summe bleibt exakt, Verteilung nach Temperatur', async () => {
+  const { dailyBurnerHours } = await import('../src/boiler.js')
+  const daily = { months: { '2026-12': { days: [{ d: '2026-12-22', t: 0 }, { d: '2026-12-23', t: 0 }, { d: '2026-12-24', t: 10 }, { d: '2026-12-25', t: 10 }] } } }
+  const logs = [
+    { id: 'a', date: '2026-12-21', time: '12:00', values: { brennerStunden: 1000 } },
+    { id: 'b', date: '2026-12-26', time: '12:00', values: { brennerStunden: 1060 } },
+  ]
+  const d = dailyBurnerHours(logs, daily, null)
+  assert.deepEqual(d.map((x) => x.date), ['2026-12-22', '2026-12-23', '2026-12-24', '2026-12-25'])
+  assert.ok(d.every((x) => !x.exact))
+  assert.ok(d[0].hours > d[2].hours) // kalte Tage bekommen mehr
+  // Summe inkl. der halben Randtage = 60 h
+  const fullDays = d.reduce((s, x) => s + x.hours, 0)
+  assert.ok(fullDays < 60 && fullDays > 45)
+  // Ablesung alle 6 Stunden → gemessen
+  const six = []
+  for (let h = 0; h <= 48; h += 6) { const dt = new Date(2026, 11, 27, h); six.push({ id: String(h), date: `2026-12-${String(dt.getDate()).padStart(2, '0')}`, time: `${String(dt.getHours()).padStart(2, '0')}:00`, values: { brennerStunden: 2000 + h * 0.5 } }) }
+  const e = dailyBurnerHours(six, daily, null)
+  assert.equal(e.length, 2)
+  assert.ok(e.every((x) => x.exact))
+  assert.ok(Math.abs(e[0].hours - 12) < 1e-9)
+})
