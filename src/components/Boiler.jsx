@@ -354,7 +354,10 @@ export default function Boiler() {
     { name: 'Warmwasser', color: '#ea580c', values: logs.map((l) => l.values?.warmwasser ?? null) },
     { name: 'Außen', color: '#2563eb', values: logs.map((l) => l.values?.aussenTemp ?? l.outside ?? null) },
   ].filter((s) => s.values.some((v) => v != null))
-  const ivLabels = ivs.map((iv) => `${iv.to.date.slice(8, 10)}.${iv.to.date.slice(5, 7)}.`)
+  // Zeitraum statt Enddatum: jeder Balken ist der Durchschnitt zwischen zwei Einträgen
+  const dm = (d) => `${d.slice(8, 10)}.${d.slice(5, 7)}.`
+  const ivRange = (iv) => (iv.from.date === iv.to.date ? dm(iv.to.date) : `${dm(iv.from.date)}–${dm(iv.to.date)}`)
+  const ivLabels = ivs.map(ivRange)
   const glossaryValue = (e) => {
     if (!last) return null
     if (e.field) return last.values?.[e.field] != null ? fmtValue(FIELD[e.field], last.values[e.field]) : null
@@ -392,7 +395,7 @@ export default function Boiler() {
           <div className="dashboard-grid">
             <Stat label="Laufzeit pro Brennerstart" value={lastIv?.runtimePerStart != null ? `${fmtInt(lastIv.runtimePerStart * 60)} min` : lifetimePerStart != null ? `${fmtInt(lifetimePerStart * 60)} min` : '–'}
               sub={lastIv ? `seit ${fmtDate(lastIv.from.date)}${lifetimePerStart != null ? ` · gesamt ${fmtInt(lifetimePerStart * 60)} min` : ''}` : 'gesamt seit Einbau'} />
-            <Stat label="Brennerlaufzeit pro Tag" value={lastIv ? `${fmtDec(lastIv.hoursPerDay, 1)} h` : '–'} sub={lastIv ? `${fmtDec(lastIv.load * 100, 0)} % der Zeit · ${fmtDec(lastIv.startsPerDay, 1)} Starts pro Tag` : 'ab zwei Einträgen'} />
+            <Stat label="Ø Brennerlaufzeit pro Tag" value={lastIv ? `${fmtDec(lastIv.hoursPerDay, 1)} h` : '–'} sub={lastIv ? `Durchschnitt ${ivRange(lastIv)} (${fmtDec(lastIv.days, lastIv.days < 3 ? 1 : 0)} Tage, ${fmtInt(lastIv.dH)} h) · ${fmtDec(lastIv.startsPerDay, 1)} Starts pro Tag` : 'ab zwei Einträgen'} />
             <Stat label="Abgastemperatur" value={fmtValue(FIELD.abgasTemp, last.values?.abgasTemp)} sub={`Stand ${fmtDate(last.date)} ${last.time || ''}`} />
             <Stat label="Vorlauf / Außen" value={`${fmtValue(FIELD.vorlauf, last.values?.vorlauf)}`} sub={(last.values?.aussenTemp ?? last.outside) != null ? `bei ${fmtDec(last.values?.aussenTemp ?? last.outside, 1)} °C draußen${last.values?.aussenTemp != null ? ' (Fühler)' : ''}${last.outside24 != null ? ` · 24 h Wetter: ${fmtDec(last.outside24, 1)} °C` : ''}` : 'Außentemperatur unbekannt'} />
           </div>
@@ -417,8 +420,9 @@ export default function Boiler() {
             </>
           )}
           {logs.length >= 2 && tempSeries.length > 0 && <LineChart title="Temperaturen (°C)" labels={labels} series={tempSeries} format={(v) => fmtDec(v, 0)} />}
-          {ivs.length > 0 && <BarChart title="Brennerlaufzeit pro Tag (h)" labels={ivLabels} series={[{ name: 'h pro Tag', color: '#dc2626', values: ivs.map((iv) => Math.round(iv.hoursPerDay * 10) / 10) }]} format={(v) => fmtDec(v, 1)} />}
-          {ivs.length > 0 && <BarChart title="Minuten Laufzeit pro Brennerstart" labels={ivLabels} series={[{ name: 'min pro Start', color: '#0f766e', values: ivs.map((iv) => (iv.runtimePerStart != null ? Math.round(iv.runtimePerStart * 60) : null)) }]} format={(v) => fmtInt(v)} />}
+          {ivs.length > 0 && <BarChart title="Ø Brennerlaufzeit pro Tag zwischen zwei Einträgen (h)" labels={ivLabels} series={[{ name: 'h pro Tag', color: '#dc2626', values: ivs.map((iv) => Math.round(iv.hoursPerDay * 10) / 10) }]} format={(v) => fmtDec(v, 1)} />}
+          {ivs.length > 0 && <p className="muted small" style={{ margin: '-0.25rem 0 0.75rem' }}>Die App sieht nur die Zählerstände zum Zeitpunkt eines Eintrags. Jeder Balken ist deshalb der Durchschnitt über den ganzen Zeitraum zwischen zwei Einträgen, nicht der Wert eines einzelnen Tages. Für Tageswerte braucht es einen Eintrag pro Tag.</p>}
+          {ivs.length > 0 && <BarChart title="Ø Minuten Laufzeit pro Brennerstart zwischen zwei Einträgen" labels={ivLabels} series={[{ name: 'min pro Start', color: '#0f766e', values: ivs.map((iv) => (iv.runtimePerStart != null ? Math.round(iv.runtimePerStart * 60) : null)) }]} format={(v) => fmtInt(v)} />}
           <HeatCurvePanel logs={logs} last={last} />
           <SignaturePanel sig={sig} power={power} />
           {logs.length < 2 && <p className="muted small">Ab dem zweiten Eintrag erscheinen Verläufe, Laufzeit pro Tag und die Heizkurve. Am aussagekräftigsten sind regelmäßige Einträge, z. B. einmal pro Woche, bei unterschiedlichem Wetter.</p>}
